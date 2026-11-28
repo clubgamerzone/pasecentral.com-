@@ -69,10 +69,21 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
     }
   };
   const manager = data.permissions.manage.includes(event);
-  const types = data.types.filter((t) => t.event_id === event && t.active);
+  const types = data.types.filter(
+    (t) =>
+      t.event_id === event &&
+      t.active &&
+      data.phases.some(
+        (p) =>
+          p.ticket_type_id === t.id &&
+          p.active &&
+          ["box_office", "both"].includes(p.channel),
+      ),
+  );
+  const selectedTypeId = types.some((t) => t.id === typeId) ? typeId : "";
   const phases = data.phases.filter(
     (p) =>
-      p.ticket_type_id === typeId &&
+      p.ticket_type_id === selectedTypeId &&
       p.active &&
       ["box_office", "both"].includes(p.channel),
   );
@@ -352,7 +363,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                     {
                       action: "preprint_create",
                       event_id: event,
-                      ticket_type_id: typeId,
+                      ticket_type_id: selectedTypeId,
                       phase_id: phaseId,
                       name: f.get("name"),
                       quantity: Number(f.get("quantity")),
@@ -388,7 +399,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                     <select
                       id="preprint-type"
                       required
-                      value={typeId}
+                      value={selectedTypeId}
                       onChange={(e) => {
                         setTypeId(e.target.value);
                         setPhaseId("");
@@ -406,7 +417,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                     <select
                       id="preprint-phase"
                       required
-                      value={phaseId}
+                      value={currentPhase?.id ?? ""}
                       onChange={(e) => setPhaseId(e.target.value)}
                     >
                       <option value="">Selecciona una fase de taquilla</option>

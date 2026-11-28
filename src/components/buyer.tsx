@@ -249,7 +249,7 @@ export function EventPurchase({ slug }: { slug: string }) {
                     1 && (
                     <AttendeeFields
                       skipFirst
-                      types={types}
+                      types={prices.map(({ t }) => t)}
                       quantities={saleQuantities}
                       people={people}
                       onChange={setPeople}

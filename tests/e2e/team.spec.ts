@@ -1,4 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
+import { resetDemoBuyer } from "./helpers/demo-roles";
+
+test.beforeEach(async ({ request }) => {
+  await resetDemoBuyer(request);
+});
+test.afterEach(async ({ request }) => {
+  await resetDemoBuyer(request);
+});
+
 const e1 = "00000000-0000-4000-8000-000000000002";
 const customer = "00000000-0000-4000-8000-000000000015";
 async function login(page: Page, name: string) {

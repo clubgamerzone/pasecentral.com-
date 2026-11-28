@@ -836,3 +836,5 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
 - Compartir solo mediante WhatsApp Web (2026-11-28): buyer.tsx y whatsapp-web.ts; botón abre Web y PNG individual se copia/descarga para pegar o adjuntar, sin menú navigator.share; PDF opcional. Permisos/QR y exclusión preimpresas preservados. Guía docs/WHATSAPP_WEB_SHARING.md; rama codex/whatsapp-web separada de clasificación de compras de prueba.
 
 - Compras de prueba sin borrar boletas/cobros (2026-11-28): migración017, order_test_classification en service/validation, filtro comercial en analytics/CSV y mostrar/restaurar en Ventas. Global únicamente, reversible/auditado; QR/cupo/caja preservados. Guía docs/TEST_PURCHASES.md; pendiente publicación/clasificación autorizada.
+
+- CI E2E (2026-11-28): aislamiento de formulario Wompi por region/organizacion, reset explicito de permisos demo por evento y pruebas de comprador con APIs 403; fixtures en tests/e2e/helpers/demo-roles.ts. Diagnostico de GitHub, ejecucion, resultados y limites Next dev: docs/CI_E2E_RELIABILITY.md. Solo local.

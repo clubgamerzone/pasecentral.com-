@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { DEMO_BUYER, resetDemoBuyer } from "./helpers/demo-roles";
 const headers = { origin: "http://127.0.0.1:3100" };
 async function login(page: Page, name: string) {
   await page.goto("/login");
@@ -40,18 +41,48 @@ test("comprador entra a sus boletas, desliza en móvil y abre solo su vista pers
   await page.setViewportSize({ width: 390, height: 844 });
   // Invitation QA promotes this shared demo identity; restore a buyer-only persona for this test.
   await login(page, "Administración demo");
-  const resetRole = await page.request.post("/api/commands", {
-    headers,
-    data: {
-      action: "team_update",
-      user_id: "00000000-0000-4000-8000-000000000015",
-      platform_admin: false,
-      assignments: [],
-    },
-  });
+  const resetRole = await resetDemoBuyer(page.request);
   expect(resetRole.ok()).toBeTruthy();
   await login(page, "Comprador demo");
   await expect(page).toHaveURL(/\/account\/tickets$/);
+  const effective = await (await page.request.get("/api/state")).json();
+  expect(effective.actor.id).toBe(DEMO_BUYER);
+  expect(effective.permissions).toEqual({
+    admin: false,
+    manage: [],
+    sell: [],
+    access: [],
+  });
+  expect(effective.organizations).toEqual([]);
+  expect((await page.request.get("/api/reports?kind=sales")).status()).toBe(
+    403,
+  );
+  expect((await page.request.get("/api/analytics")).status()).toBe(403);
+  expect(
+    (
+      await page.request.get(
+        "/api/organizations/00000000-0000-4000-8000-000000000001/wompi",
+      )
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await page.request.post("/api/commands", {
+        headers,
+        data: {
+          action: "team_update",
+          user_id: DEMO_BUYER,
+          platform_admin: true,
+          assignments: [],
+        },
+      })
+    ).status(),
+  ).toBe(403);
+  await page.goto("/admin");
+  await expect(
+    page.getByText("No tienes acceso a esta sección.", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/account/tickets");
   await purchase(page, 3);
   await page.reload();
   const state = await (await page.request.get("/api/state")).json();

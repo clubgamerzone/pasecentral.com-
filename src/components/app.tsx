@@ -1013,7 +1013,10 @@ export function Catalog({ admin = false }: { admin?: boolean }) {
             .filter(
               (p) =>
                 data.types.some(
-                  (t) => t.id === p.ticket_type_id && t.event_id === e.id,
+                  (t) =>
+                    t.id === p.ticket_type_id &&
+                    t.event_id === e.id &&
+                    t.active,
                 ) &&
                 ["web", "both"].includes(p.channel) &&
                 p.active &&

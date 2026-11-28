@@ -366,3 +366,96 @@ test("gestor desactiva y elimina boletas desde vista previa e inventario sin reu
     expect((await scan.json()).result).toBe("unknown_ticket");
   }
 });
+
+test("localidades sin fases activas no aparecen en preimpresas ni compra", async ({
+  page,
+}) => {
+  await login(page, "Administración demo");
+  const state = await (await page.request.get("/api/state")).json();
+  const vip = state.types.find(
+    (t: { event_id: string; name: string }) =>
+      t.event_id === eventId && t.name === "VIP",
+  );
+  const phases = state.phases.filter(
+    (p: { ticket_type_id: string }) => p.ticket_type_id === vip.id,
+  );
+  for (const phase of phases) {
+    const r = await page.request.post("/api/commands", {
+      headers,
+      data: {
+        action: "phase_active",
+        event_id: eventId,
+        phase_id: phase.id,
+        active: false,
+      },
+    });
+    expect(r.ok()).toBe(true);
+  }
+  await page.goto("/box-office/preprints");
+  await page.getByLabel("Evento del inventario").selectOption(eventId);
+  await expect(page.getByLabel("Localidad del lote")).not.toContainText("VIP");
+  await expect(
+    page.getByLabel("Localidad del lote").locator("option"),
+  ).toContainText(["General"]);
+  const stale = await page.request.post("/api/commands", {
+    headers,
+    data: {
+      action: "preprint_create",
+      event_id: eventId,
+      ticket_type_id: vip.id,
+      phase_id: phases.find(
+        (p: { channel: string }) => p.channel === "box_office",
+      ).id,
+      quantity: 1,
+      name: "No debe crearse",
+      idempotency_key: randomUUID(),
+    },
+  });
+  expect(stale.ok()).toBe(false);
+  await page.goto(
+    `/events/${state.events.find((e: { id: string }) => e.id === eventId).slug}`,
+  );
+  await expect(page.getByLabel("Cantidad VIP", { exact: true })).toHaveCount(0);
+  await expect(
+    page.getByLabel("Cantidad General", { exact: true }),
+  ).toBeVisible();
+  // A web-only phase does not make the type eligible for a preprinted batch.
+  const web = phases.find((p: { channel: string }) => p.channel === "web");
+  expect(
+    (
+      await page.request.post("/api/commands", {
+        headers,
+        data: {
+          action: "phase_active",
+          event_id: eventId,
+          phase_id: web.id,
+          active: true,
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.goto("/box-office/preprints");
+  await page.getByLabel("Evento del inventario").selectOption(eventId);
+  await expect(page.getByLabel("Localidad del lote")).not.toContainText("VIP");
+  const cash = phases.find(
+    (p: { channel: string }) => p.channel === "box_office",
+  );
+  expect(
+    (
+      await page.request.post("/api/commands", {
+        headers,
+        data: {
+          action: "phase_active",
+          event_id: eventId,
+          phase_id: cash.id,
+          active: true,
+        },
+      })
+    ).ok(),
+  ).toBe(true);
+  await page.reload();
+  await page.getByLabel("Evento del inventario").selectOption(eventId);
+  await expect(
+    page.getByLabel("Localidad del lote").locator("option"),
+  ).toContainText(["VIP"]);
+});

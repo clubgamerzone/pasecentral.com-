@@ -469,11 +469,13 @@ export function EventEditor({
                 <div className="form-grid">
                   <Field name="ticket_type_id" label="Localidad">
                     <select id="ticket_type_id" name="ticket_type_id">
-                      {types.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
+                      {types
+                        .filter((t) => t.active)
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
                     </select>
                   </Field>
                   <Field name="channel" label="Canal">
@@ -953,7 +955,7 @@ export function BoxOffice() {
                 )}
               </div>
               <AttendeeFields
-                types={types}
+                types={prices.map(({ t }) => t)}
                 quantities={saleQuantities}
                 people={people}
                 onChange={setPeople}
