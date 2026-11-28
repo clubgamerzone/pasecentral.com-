@@ -569,3 +569,9 @@ Propietario mostró400 JSON inválido al conectar. Identificado protocolo real: 
 ## Certificado QZ sin fallback anónimo — 2026-11-28
 
 Tras la corrección de digest, QZ recibió printers.find firmado sin400; registro local reveló certificate:null. Corregido executor de certificado en printer.ts para cumplir contrato QZ2.3 y rejectOnFailure:true. Prueba nueva valida entrega y error500;9pruebas dirigidas, lint/tipos/build aprobados. Sin modificar material ni enviar muestra aún. Detalles PRINT_STATION_SETUP.md.
+
+## Vista previa de enlaces de eventos — 2026-11-28
+
+Solicitud del propietario de imagen al compartir Facebook/otras redes: generateMetadata en catchall para /events y /eventos; event-sharing.ts consulta solo publicado y construye OG/Twitter; social-image/route.ts sirveJPEG1200x630 con portada completa o marca. Sin migración/secretos/proveedores.3pruebasSQL/sharp y1E2E bot sin sesión aprobadas, lint/tipos/build aprobados. Guía EVENT_SOCIAL_PREVIEWS.md. Pendiente autorización de publicación y verificación real en red social.
+
+Resultado físico comunicado: muestra QZ salió en dos partes y QR legible; texto con zonas borrosas. Nitidez pendiente, no se tocó calibración durante vistas sociales.

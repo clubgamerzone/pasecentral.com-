@@ -226,3 +226,7 @@ QZ usa raíz propia de la estación y RSA2048/SHA512; la clave permanece en serv
 ## Protocolo de firma QZ — 2026-11-28
 
 No aceptar ni firmar hashes opacos: setSha256Type captura JSON en memoria acotada, callback recupera preimagen y endpoint autoriza llamada/impresora antes de recalcular SHA256hex y firmar con RSA/SHA512. QZ no entrega JSON a setSignaturePromise. Corrección de error400 observado por propietario y pruebas en PRINT_STATION_SETUP.md; calibración sin cambios.
+
+## Vista previa social por evento — 2026-11-28
+
+Metadatos dinámicos del servidor solo para eventos publicados; portada JPEG1200x630 pública mediada por endpoint que revalida estado y conserva bucket privado. Se mantiene afiche completo con contain, fallback con nombre/marca y URL versionada por ID de portada. /events y /eventos comparten canonical; no se cambian robots globales. Detalles/archivos/QA en docs/EVENT_SOCIAL_PREVIEWS.md. Implementación local; no publicar sin autorización.
