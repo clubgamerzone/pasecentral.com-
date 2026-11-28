@@ -565,3 +565,7 @@ Propietario autorizó QZ, firma privada local/Vercel y publicación de mejoras d
 ## Corrección del protocolo QZ tras error real — 2026-11-28
 
 Propietario mostró400 JSON inválido al conectar. Identificado protocolo real: QZ entrega SHA256hex a callback, servidor anterior esperaba JSON. qz-signing-client.ts preserva brevemente preimagen para autorizar operación/cola, sign/route.ts firma SHA256hex(JSON) con SHA512/RSA. Tests anteriores verificaban texto crudo y se corrigieron;8pruebas dirigidas aprobadas. Ningún cambio de calibración. Guía PRINT_STATION_SETUP.md registra causa, límites y diferencia respecto a prueba física. Publicación correctiva bajo autorización vigente de impresión; no incluye historial/APK.
+
+## Certificado QZ sin fallback anónimo — 2026-11-28
+
+Tras la corrección de digest, QZ recibió printers.find firmado sin400; registro local reveló certificate:null. Corregido executor de certificado en printer.ts para cumplir contrato QZ2.3 y rejectOnFailure:true. Prueba nueva valida entrega y error500;9pruebas dirigidas, lint/tipos/build aprobados. Sin modificar material ni enviar muestra aún. Detalles PRINT_STATION_SETUP.md.

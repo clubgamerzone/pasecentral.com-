@@ -29,15 +29,20 @@ export async function connectQZPrinter() {
       typeof qz.api.setSha256Type
     >[0],
   );
-  qz.security.setCertificatePromise(async (resolve, reject) => {
-    try {
-      const res = await fetch("/api/printing/certificate");
-      if (!res.ok) throw new Error("Certificado QZ no configurado");
-      resolve(await res.text());
-    } catch (e) {
-      reject(e instanceof Error ? e.message : String(e));
-    }
-  });
+  qz.security.setCertificatePromise(
+    (resolve, reject) => {
+      // A normal executor is required here: QZ calls async functions without
+      // resolve/reject arguments. Never fall back to an anonymous connection.
+      fetch("/api/printing/certificate")
+        .then(async (res) => {
+          if (!res.ok) throw new Error("Certificado QZ no configurado");
+          return res.text();
+        })
+        .then(resolve)
+        .catch((e) => reject(e instanceof Error ? e.message : String(e)));
+    },
+    { rejectOnFailure: true },
+  );
   qz.security.setSignatureAlgorithm("SHA512");
   qz.security.setSignaturePromise((data) => async (resolve, reject) => {
     try {

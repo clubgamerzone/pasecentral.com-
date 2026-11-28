@@ -39,7 +39,10 @@ beforeEach(async () => {
   vi.stubEnv("NEXT_PUBLIC_QZ_PRINTER", "Impresora de prueba");
   qz.printers.find.mockResolvedValue("Impresora de prueba");
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 describe("envío QZ por papel (transporte simulado, sin imprimir)", () => {
   it("envía tres formatos ZPL separados a la impresora configurada, sin ESC/POS ni corte", async () => {
     await new QZTrayAdapter().print(tickets, event, paperPreset("ticket70x40"));
@@ -92,6 +95,31 @@ it("configura solo la impresora autorizada y no imprime durante la conexión", a
   qz.printers.find.mockResolvedValueOnce("Otra impresora");
   await expect(connectQZPrinter()).rejects.toThrow("no aparece en este equipo");
   expect(qz.print).not.toHaveBeenCalled();
+});
+it("entrega certificado por executor normal y rechaza errores sin conexión anónima", async () => {
+  await connectQZPrinter();
+  const [handler, options] = qz.security.setCertificatePromise.mock
+    .calls[0] as unknown as [
+    (
+      resolve: (value: string) => void,
+      reject: (reason: unknown) => void,
+    ) => void,
+    { rejectOnFailure: boolean },
+  ];
+  expect(handler.constructor.name).not.toBe("AsyncFunction");
+  expect(options.rejectOnFailure).toBe(true);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("PUBLIC CERTIFICATE")),
+  );
+  expect(await new Promise(handler)).toBe("PUBLIC CERTIFICATE");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("error", { status: 500 })),
+  );
+  await expect(new Promise(handler)).rejects.toBe(
+    "Certificado QZ no configurado",
+  );
 });
 it("explica puestos sin activar y conector cerrado antes de enviar papel", async () => {
   vi.stubEnv("NEXT_PUBLIC_QZ_PRINTER", "");
