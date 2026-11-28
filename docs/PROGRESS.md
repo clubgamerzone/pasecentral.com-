@@ -579,3 +579,7 @@ Resultado físico comunicado: muestra QZ salió en dos partes y QR legible; text
 ## Wompi por organización — 2026-11-28
 
 Implementación local migración016, organization-wompi.ts/wompi-webhook.ts, adaptador por orden y pantalla /admin/payments. 173pruebas/22archivos, lint/tipos/build y3E2E aprobados. RLS y firmas/merchants cruzados probados, callback anterior tras cambio y duplicados. Fixture de pausa corregido para no bloquear impresión del siguiente recorrido. No cobros/mensajes reales. Cliente Wompi abierto/organización y vínculo RetroFest en producción verificados solo lectura. Autorizado guardar llaves y webhook después de tests, no publicar código; falta aprobación y configuración/migración real. Guía ORGANIZATION_WOMPI.md.
+
+## Título compartido con organización — 2026-11-28
+
+Propietario pide evento + comercio: event-sharing.ts une organización pública y genera title/og:title/twitter:title como evento | organización; no consulta secretosWompi.3pruebasSQL/imagen/metadata y lint/tipos/build aprobados, E2E de ambas rutas añadido; documentación EVENT_SOCIAL_PREVIEWS.md. Wompi sigue en takeover manual pendiente y no se hicieron llamadas CUA para esta mejora.

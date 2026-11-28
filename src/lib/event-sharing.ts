@@ -5,8 +5,9 @@ export async function publicSharedEvent(db: DB, value: string, byId = false) {
   return (
     (
       await db.query(
-        `SELECT e.id,e.slug,e.title,e.description,i.id AS image_id,i.path AS image_path
-     FROM events e LEFT JOIN event_images i ON i.event_id=e.id AND i.path=e.cover_path
+        `SELECT e.id,e.slug,e.title,e.description,o.name AS organization_name,i.id AS image_id,i.path AS image_path
+     FROM events e JOIN organizations o ON o.id=e.organization_id
+     LEFT JOIN event_images i ON i.event_id=e.id AND i.path=e.cover_path
      WHERE e.${byId ? "id" : "slug"}=$1 AND e.status='published' LIMIT 1`,
         [value],
       )
@@ -15,7 +16,7 @@ export async function publicSharedEvent(db: DB, value: string, byId = false) {
 }
 
 export function sharedEventMetadata(event: Row, origin: string): Metadata {
-  const title = `${event.title} | Pase Central`;
+  const title = `${event.title} | ${event.organization_name || "Pase Central"}`;
   const description =
     String(event.description ?? "")
       .replace(/<[^>]*>/g, " ")

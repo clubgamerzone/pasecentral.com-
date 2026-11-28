@@ -15,6 +15,7 @@ test("Facebook recibe metadatos en HTML inicial y una imagen pública sin sesió
     const html = await response.text();
     const head = html.split("</head>")[0];
     expect(head).toContain('property="og:image"');
+    expect(head).toContain(`${event.title} | Pase Central · demostración`);
     expect(head).toContain('name="twitter:card" content="summary_large_image"');
     expect(head).toContain(`/api/events/${event.id}/social-image`);
   }
