@@ -12,6 +12,10 @@ import {
 } from "../src/lib/ticket-layout";
 import sharp from "sharp";
 import { ticketCounter } from "../src/lib/ticket-number";
+import { createHash } from "node:crypto";
+import QRCode from "qrcode";
+import { ticketPdf } from "../src/lib/pdf";
+import { PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 const ticket = {
   credential: `pc:${"a".repeat(43)}`,
   visible_number: "PC-12345678-000001",
@@ -75,9 +79,12 @@ describe("boleta doble", () => {
         JSON.parse(upgradeLegacyPrintSettings(JSON.stringify(settings))),
       ).toEqual(settings);
   });
-  it("los bits ZPL reconstruyen la misma imagen que se muestra, con márgenes inferiores para calibración", async () => {
+  it("conserva exactamente el raster térmico calibrado y sus márgenes", async () => {
     const png = Buffer.from(ticket.layout!.image.split(",")[1], "base64");
-    const pixels = await sharp(png).grayscale().raw().toBuffer();
+    expect(await sharp(png).metadata()).toMatchObject({
+      width: 2240,
+      height: 2560,
+    });
     const reconstructed = Buffer.alloc(560 * 640, 255);
     ticket.layout!.halves.forEach((half, part) => {
       const bits = Buffer.from(half.hex, "hex");
@@ -86,13 +93,64 @@ describe("boleta doble", () => {
           if (bits[y * 70 + (x >> 3)] & (128 >> (x % 8)))
             reconstructed[(part * 320 + y) * 560 + x] = 0;
     });
-    expect(reconstructed.equals(pixels)).toBe(true);
+    expect(
+      createHash("sha256")
+        .update(ticket.layout!.halves.map((h) => h.hex).join(""))
+        .digest("hex"),
+    ).toBe("0d727fa5276d38555ab0f9b1e37a51041f761ea273a6a5769db20e3f915a0764");
     for (const part of [0, 1])
       expect(
-        pixels
+        reconstructed
           .subarray((part * 320 + 288) * 560, (part + 1) * 320 * 560)
           .every((v) => v === 255),
       ).toBe(true);
+  });
+  it("renderiza texto digital suavizado y QR a resolución nativa sin cambiar sus módulos", async () => {
+    const png = Buffer.from(ticket.layout!.image.split(",")[1], "base64");
+    const pixels = await sharp(png).grayscale().raw().toBuffer();
+    expect(pixels.some((v) => v > 0 && v < 255)).toBe(true);
+    const matrix = QRCode.create(ticket.credential, {
+      errorCorrectionLevel: "M",
+    }).modules;
+    const scale = Math.min(4, Math.floor(176 / (matrix.size + 8)));
+    const qrSize = (matrix.size + 8) * scale;
+    const left = 64 + (176 - qrSize) / 2;
+    const top = 53 + (176 - qrSize) / 2;
+    for (let row = -4; row < matrix.size + 4; row++)
+      for (let col = -4; col < matrix.size + 4; col++) {
+        const x = Math.floor((left + (col + 4.5) * scale) * 4);
+        const y = Math.floor((top + (row + 4.5) * scale) * 4);
+        const dark =
+          row >= 0 &&
+          col >= 0 &&
+          row < matrix.size &&
+          col < matrix.size &&
+          matrix.get(row, col);
+        expect(pixels[y * 2240 + x]).toBe(dark ? 0 : 255);
+      }
+  });
+  it("el PDF conserva 70x80mm e incorpora la imagen de alta resolución", async () => {
+    const pdf = await PDFDocument.load(
+      await ticketPdf({ tickets: [ticket], event }),
+    );
+    expect(pdf.getPageCount()).toBe(1);
+    expect(pdf.getPage(0).getWidth()).toBeCloseTo((70 * 72) / 25.4);
+    expect(pdf.getPage(0).getHeight()).toBeCloseTo((80 * 72) / 25.4);
+    const images = pdf.context
+      .enumerateIndirectObjects()
+      .map(([, object]) => object)
+      .filter(
+        (object) =>
+          object instanceof PDFRawStream &&
+          object.dict.get(PDFName.of("Subtype")) === PDFName.of("Image"),
+      ) as PDFRawStream[];
+    expect(
+      images.some(
+        (image) =>
+          image.dict.get(PDFName.of("Width"))?.toString() === "2240" &&
+          image.dict.get(PDFName.of("Height"))?.toString() === "2560",
+      ),
+    ).toBe(true);
   });
   it("rechaza preferencias, datos gráficos y entradas no vigentes manipulados", async () => {
     const settings = paperPreset("ticket70x40");

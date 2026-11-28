@@ -14,14 +14,15 @@ export type TicketLayout = {
   halves: [TicketBitmap, TicketBitmap];
 };
 
-// One raster source for screen, PDF and both 40mm ZPL segments. No user SVG.
+// One design, rendered separately for digital documents and calibrated 203dpi ZPL.
 export async function renderTicketLayout(
   ticket: Row,
   event: Row,
 ): Promise<TicketLayout> {
-  const modules = QRCode.create(ticket.credential, {
+  const matrix = QRCode.create(ticket.credential, {
     errorCorrectionLevel: "M",
-  }).modules.size;
+  }).modules;
+  const modules = matrix.size;
   const scale = Math.min(4, Math.floor(176 / (modules + 8)));
   if (scale < 3) throw new Error("El QR requiere un papel más grande");
   const qr = await QRCode.toBuffer(ticket.credential, {
@@ -30,6 +31,18 @@ export async function renderTicketLayout(
     errorCorrectionLevel: "M",
   });
   const qrSize = (modules + 8) * scale;
+  const qrX = 64 + (176 - qrSize) / 2;
+  const qrY = 53 + (176 - qrSize) / 2;
+  const qrImage = `<image x="${qrX}" y="${qrY}" width="${qrSize}" height="${qrSize}" href="data:image/png;base64,${qr.toString("base64")}"/>`;
+  // Native module geometry avoids magnifying the small thermal QR bitmap.
+  const qrPaths: string[] = [];
+  for (let row = 0; row < modules; row++)
+    for (let col = 0; col < modules; col++)
+      if (matrix.get(row, col))
+        qrPaths.push(
+          `M${qrX + (col + 4) * scale} ${qrY + (row + 4) * scale}h${scale}v${scale}h-${scale}z`,
+        );
+  const digitalQr = `<path fill="black" d="${qrPaths.join("")}"/>`;
   const date = new Date(event.starts_at);
   const day = date.toLocaleDateString("es-CO", {
     timeZone: "America/Bogota",
@@ -76,7 +89,7 @@ export async function renderTicketLayout(
       : `<rect x="56" y="103" width="480" height="31" fill="white"/>${text(296, 126, 18, ticket.status === "used" ? "ENTRADA UTILIZADA" : "ENTRADA ANULADA", true, "middle")}`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="640" viewBox="0 0 560 640"><rect width="560" height="640" fill="white"/><g fill="black">
  ${text(56, 24, 17, "PASE CENTRAL", true)}${counter ? text(536, 11, 9, "CONTROL DE INGRESO", true, "end") + text(536, 30, 19, `BOLETA N.º ${counter}`, true, "end") : text(536, 24, 12, "CONTROL DE INGRESO", true, "end")}${line(35)}
- <image x="${64 + (176 - qrSize) / 2}" y="${53 + (176 - qrSize) / 2}" width="${qrSize}" height="${qrSize}" href="data:image/png;base64,${qr.toString("base64")}"/>
+ ${qrImage}
  ${text(266, 65, 21, String(ticket.type_name).toUpperCase(), true, "start", 22)}
  ${text(536, 87, 13, String(ticket.phase_name ?? "").toUpperCase(), false, "end", 30)}
  ${text(266, 135, 35, `$ ${price}`, true)}${text(266, 163, 11, "LUGAR", true)}
@@ -107,10 +120,14 @@ export async function renderTicketLayout(
       hex: bytes.toString("hex").toUpperCase(),
     };
   }) as [TicketBitmap, TicketBitmap];
-  const png = await sharp(data, {
-    raw: { width: 560, height: 640, channels: info.channels },
+  // 2240x2560 (~813dpi at 70x80mm), generated from glyph outlines, not upscaled
+  // from the thresholded thermal image. Preserve antialiasing for small text.
+  const png = await sharp(Buffer.from(svg.replace(qrImage, digitalQr)), {
+    density: 288,
   })
-    .png()
+    .flatten({ background: "white" })
+    .grayscale()
+    .png({ palette: true, colours: 16, dither: 0, effort: 3 })
     .toBuffer();
   return { image: `data:image/png;base64,${png.toString("base64")}`, halves };
 }

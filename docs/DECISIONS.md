@@ -210,3 +210,7 @@ Desactivar una fase retira su precio del canal; la localidad solo se ofrece para
 ## Registro rápido en compra — 2026-11-27
 
 Visitantes pueden registrarse desde el evento reutilizando Supabase Auth, confirmación y reglas existentes de perfil/condiciones. El retorno admite exclusivamente `/events/[slug]` con cantidades (sin precios, identidad ni secretos); no reserva cupo ni confirma compras durante registro. Recuperación e invitaciones conservan prioridad. Usuario conectado ve el correo de cuenta como información, sin campo repetido; servidor impone correo verificado. Regalos conservan aceptación separada. Archivos, ejecución y dependencia de configuración del correo: docs/QUICK_PURCHASE_ACCOUNT.md. Sin migración o publicación en este cambio.
+
+## Nitidez de documentos — 2026-11-28
+
+Causa: imagen203dpi y umbral blanco/negro compartidos por PDF/pantalla/ZPL. Se separa render digital813dpi desde contornos y QR por módulos de la salida térmica calibrada idéntica. API de documentos procesa rasters secuencialmente; QR de cartera1080px. Diseño, medidas70×80mm y credenciales no cambian. Sin cambios externos/impresora ni migración. Archivos, tamaño/peso y reproducción: docs/TICKET_DOCUMENT_QUALITY.md. PDF sigue siendo raster de alta resolución; arte de origen y hardware mantienen su límite. Adjuntos ya enviados o congelados no se modifican. Entrega local sin publicación automática.

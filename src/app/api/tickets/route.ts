@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       const ticket = doc.tickets.find((t) => t.id === b.preview_ticket_id);
       if (!ticket) fail("Esta entrada no está disponible en tu cuenta", 404);
       const image = await QRCode.toDataURL(ticket.credential, {
-        width: 360,
+        width: 1080,
         margin: 4,
         errorCorrectionLevel: "M",
       });
@@ -47,13 +47,14 @@ export async function POST(req: Request) {
         },
       });
     }
-    const tickets = await Promise.all(
-      doc.tickets.map(async (t) => ({
+    // Bound raster memory when an order contains many high-resolution documents.
+    const tickets = [];
+    for (const t of doc.tickets)
+      tickets.push({
         ...t,
         layout: await renderTicketLayout(t, doc.event),
         qr: await QRCode.toDataURL(t.credential, { width: 360, margin: 4 }),
-      })),
-    );
+      });
     return NextResponse.json(
       { ...doc, tickets },
       { headers: { "Cache-Control": "no-store" } },
