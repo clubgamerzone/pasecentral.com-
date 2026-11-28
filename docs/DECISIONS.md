@@ -222,3 +222,7 @@ Pase Central no presenta selección de impresora como si window.print permitiera
 ## Firma de impresión autorizada y diagnóstico sin ventas — 2026-11-28
 
 QZ usa raíz propia de la estación y RSA2048/SHA512; la clave permanece en servidor y la cadena pública en ruta autenticada. Vercel Production recibe únicamente los secretos de firma y el nombre de cola. El endpoint de muestra produce una boleta ficticia sin persistir órdenes/pagos/tickets; exige permisos/origen y limita solicitudes. Nunca interpreta recepción del conector como impresión física confirmada. Detalles/renovación/evidencia: docs/PRINT_STATION_SETUP.md.
+
+## Protocolo de firma QZ — 2026-11-28
+
+No aceptar ni firmar hashes opacos: setSha256Type captura JSON en memoria acotada, callback recupera preimagen y endpoint autoriza llamada/impresora antes de recalcular SHA256hex y firmar con RSA/SHA512. QZ no entrega JSON a setSignaturePromise. Corrección de error400 observado por propietario y pruebas en PRINT_STATION_SETUP.md; calibración sin cambios.

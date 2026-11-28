@@ -1,4 +1,4 @@
-import { createSign } from "node:crypto";
+import { createHash, createSign } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireActor } from "@/lib/auth";
@@ -29,7 +29,8 @@ export async function POST(req: Request) {
     )
       fail("Impresora no autorizada", 403);
     const signer = createSign("SHA512");
-    signer.update(body.request);
+    // QZ verifies SHA512withRSA over the hexadecimal SHA-256 of the JSON.
+    signer.update(createHash("sha256").update(body.request).digest("hex"));
     return NextResponse.json({
       signature: signer.sign(
         required("QZ_PRIVATE_KEY_PEM").replaceAll("\\n", "\n"),

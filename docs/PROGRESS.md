@@ -561,3 +561,7 @@ QA de esta mejora:164pruebas/20archivos aprobadas, incluye firma QZ corregida y 
 ## Activación de impresión directa autorizada — 2026-11-28
 
 Propietario autorizó QZ, firma privada local/Vercel y publicación de mejoras de impresión más una única prueba ficticia. QZ2.3.0+1 instalado desde fuente oficial con firma/hash verificados. Vercel Production tiene certificado/clave como Secret y cola exacta como Config público. Raíz propia reconocida por QZ, no licencia comprada ni TLS desactivado. Guía de renovación, puesto adicional y prueba sin ventas: docs/PRINT_STATION_SETUP.md. QA final165reglas/20archivos, lint/tipos/build y Playwright1/1 aprobados; publicación y papel real pendientes al redactar. No se incluyen cambios locales de historial ni APK en esta entrega.
+
+## Corrección del protocolo QZ tras error real — 2026-11-28
+
+Propietario mostró400 JSON inválido al conectar. Identificado protocolo real: QZ entrega SHA256hex a callback, servidor anterior esperaba JSON. qz-signing-client.ts preserva brevemente preimagen para autorizar operación/cola, sign/route.ts firma SHA256hex(JSON) con SHA512/RSA. Tests anteriores verificaban texto crudo y se corrigieron;8pruebas dirigidas aprobadas. Ningún cambio de calibración. Guía PRINT_STATION_SETUP.md registra causa, límites y diferencia respecto a prueba física. Publicación correctiva bajo autorización vigente de impresión; no incluye historial/APK.

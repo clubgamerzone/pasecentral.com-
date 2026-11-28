@@ -5,6 +5,8 @@ import {
   type PrintSettings,
 } from "./print-settings";
 import { ticketZpl, assertTicketLayout } from "./ticket-zpl";
+import { qzSigningRequests } from "./qz-signing-client";
+const signingRequests = qzSigningRequests();
 export interface PrinterAdapter {
   print(tickets: Row[], event: Row, settings?: PrintSettings): Promise<void>;
 }
@@ -20,6 +22,13 @@ export async function connectQZPrinter() {
       "La impresión directa todavía no está activada para este puesto. Puedes usar el diálogo del navegador mientras se configura.",
     );
   const qz = (await import("qz-tray")).default;
+  // QZ's declaration types this callback incorrectly; the SDK accepts a
+  // string => string | Promise<string> SHA-256 hasher (see setSha256Type).
+  qz.api.setSha256Type(
+    signingRequests.hash as unknown as Parameters<
+      typeof qz.api.setSha256Type
+    >[0],
+  );
   qz.security.setCertificatePromise(async (resolve, reject) => {
     try {
       const res = await fetch("/api/printing/certificate");
@@ -35,7 +44,7 @@ export async function connectQZPrinter() {
       const res = await fetch("/api/printing/sign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: data }),
+        body: JSON.stringify({ request: signingRequests.take(data) }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);

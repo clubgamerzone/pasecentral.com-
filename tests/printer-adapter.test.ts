@@ -7,6 +7,7 @@ import { QZTrayAdapter, connectQZPrinter } from "../src/lib/printer";
 import { paperPreset } from "../src/lib/print-settings";
 
 const qz = vi.hoisted(() => ({
+  api: { setSha256Type: vi.fn() },
   security: {
     setCertificatePromise: vi.fn(),
     setSignatureAlgorithm: vi.fn(),

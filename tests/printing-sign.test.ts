@@ -7,7 +7,8 @@ import {
   it,
   vi,
 } from "vitest";
-import { generateKeyPairSync, createVerify } from "node:crypto";
+import { generateKeyPairSync, createVerify, createHash } from "node:crypto";
+import { qzSigningRequests } from "../src/lib/qz-signing-client";
 import { renderTicketLayout } from "../src/lib/ticket-layout";
 import { ticketZpl } from "../src/lib/ticket-zpl";
 import { paperPreset } from "../src/lib/print-settings";
@@ -104,14 +105,21 @@ describe("firma QZ de boletas dobles", () => {
   it("firma un raster real que supera los límites antiguos y verifica la firma", async () => {
     expect(Buffer.byteLength(payload)).toBeGreaterThan(32000);
     expect(payload.length).toBeGreaterThan(25000);
-    const result = await POST(request({ request: payload }));
+    const bridge = qzSigningRequests();
+    const digest = await bridge.hash(payload);
+    expect(digest).toBe(createHash("sha256").update(payload).digest("hex"));
+    const result = await POST(request({ request: bridge.take(digest) }));
     expect(result.status).toBe(200);
     const body = await result.json();
     const verifier = createVerify("SHA512");
-    verifier.update(payload);
+    verifier.update(digest);
     expect(verifier.verify(keys.publicKey, body.signature, "base64")).toBe(
       true,
     );
+    expect(() => bridge.take(digest)).toThrow("No se encontró");
+    // Sending only QZ's digest was the production regression; never sign an
+    // opaque hash because it would bypass operation/printer authorization.
+    expect((await POST(request({ request: digest }))).status).toBe(400);
   });
   it("mantiene permiso, origen e impresora autorizada", async () => {
     expect(
