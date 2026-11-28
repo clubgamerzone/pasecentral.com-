@@ -30,7 +30,7 @@ Flujo recomendado:
 2. **Localidades y precios**: agrega General/VIP y una fase vigente para cada canal web/taquilla. No deben superponerse fases de una misma localidad y canal.
 3. **Equipo**: asigna taquilla y acceso. Publica desde la pestaña **Evento**.
 4. Taquilla → **Caja** → abrir caja para ese evento → **Taquilla** → vender en efectivo. Transferencia exige referencia y confirmación explícita; cortesía exige organizador y motivo.
-5. Abre las boletas emitidas: descarga PDF, imprime 80 mm o comparte el PDF por WhatsApp mediante el menú del móvil. En escritorio, descárgalo y adjúntalo como Documento en WhatsApp Web.
+5. Abre las boletas emitidas: descarga PDF, imprime 80 mm o pulsa Compartir por WhatsApp Web. Copia la imagen de cada boleta y pégala con Ctrl+V en el chat, o descarga su PNG para adjuntarlo. Si hay una sola boleta, el botón de WhatsApp intenta copiarla automáticamente. El PDF continúa disponible.
 6. Acceso → selecciona el mismo evento → recibe el QR `pc:…` del lector como teclado → Enter. La segunda lectura distinta debe indicar **Entrada ya utilizada**. El reintento de la misma solicitud recupera el resultado original.
 7. Comprador → catálogo → reserva → pago ficticio identificado como DEMO → **Mis entradas**. Una orden con dos entradas genera dos QR distintos.
 8. Administración → ventas del evento, reportes y auditoría. Taquilla → cierre de caja con efectivo declarado.

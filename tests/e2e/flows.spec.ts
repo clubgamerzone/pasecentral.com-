@@ -528,16 +528,24 @@ test("comprador reserva varias entradas y pago demo emite QR distintos", async (
       configurable: true,
     });
     Object.defineProperty(navigator, "share", {
-      value: async (data: ShareData) => {
-        const file = data.files?.[0];
-        document.documentElement.dataset.sharedFile = file?.name;
-        document.documentElement.dataset.sharedType = file?.type;
-        document.documentElement.dataset.sharedPdf = file
-          ? (await file.text()).slice(0, 4)
-          : "";
+      value: async () => {
+        document.documentElement.dataset.nativeShareCalled = "true";
       },
       configurable: true,
     });
+    window.open = (url, target, features) => {
+      const opened = new URL(String(url));
+      document.documentElement.dataset.openedHost = opened.host;
+      document.documentElement.dataset.openedPath = opened.pathname;
+      document.documentElement.dataset.openedTitle = opened.searchParams
+        .get("text")
+        ?.split("\n")[0];
+      document.documentElement.dataset.openedHasTicket = String(
+        opened.searchParams.get("text")?.includes("/tickets/"),
+      );
+      document.documentElement.dataset.openedFeatures = features;
+      return null;
+    };
   });
   await login(page, "Comprador demo");
   await page.goto("/events/noche-tropical-demo");
@@ -572,34 +580,118 @@ test("comprador reserva varias entradas y pago demo emite QR distintos", async (
   await expect(page.locator(".ticket-sheet")).toBeHidden();
   await page.emulateMedia({ media: "screen" });
   const shareButton = page.getByRole("button", {
-    name: "Compartir PDF por WhatsApp",
+    name: "Compartir por WhatsApp Web",
     exact: true,
   });
   await expect(shareButton).toBeEnabled();
+  const imageDownload = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: /^Descargar imagen de boleta/ })
+    .first()
+    .click();
+  const imageFile = await imageDownload;
+  expect(imageFile.suggestedFilename()).toMatch(/^boleta-.*\.png$/);
+  const imageBytes = await readFile((await imageFile.path())!);
+  expect(await sharp(imageBytes).metadata()).toMatchObject({
+    format: "png",
+    width: 2240,
+    height: 2560,
+  });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page
+    .getByRole("button", { name: /^Copiar imagen de boleta/ })
+    .first()
+    .click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({
+        hasText: "Imagen copiada. Pégala en WhatsApp Web con Ctrl+V.",
+      }),
+  ).toBeVisible();
+  const clipboard = await page.evaluate(async () => {
+    const items = await navigator.clipboard.read();
+    const blob = await items[0].getType("image/png");
+    const image = await createImageBitmap(blob);
+    return { type: blob.type, width: image.width, height: image.height };
+  });
+  expect(clipboard).toEqual({ type: "image/png", width: 2240, height: 2560 });
+  // Exercise a real paste event after writing the test PNG, not a mocked write.
+  await page.evaluate(() => {
+    const target = document.createElement("div");
+    target.id = "paste-test";
+    target.contentEditable = "true";
+    target.addEventListener("paste", (event) => {
+      target.dataset.type = event.clipboardData?.files[0]?.type;
+      event.preventDefault();
+    });
+    document.body.appendChild(target);
+  });
+  await page.locator("#paste-test").click();
+  await page.keyboard.press("Control+V");
+  await expect(page.locator("#paste-test")).toHaveAttribute(
+    "data-type",
+    "image/png",
+  );
   await shareButton.click();
+  const pdfDownload = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Descargar PDF", exact: true })
+    .click();
+  const downloaded = await pdfDownload;
+  expect(downloaded.suggestedFilename()).toMatch(/^entradas-.*\.pdf$/);
+  expect(
+    (await readFile((await downloaded.path())!)).subarray(0, 4).toString(),
+  ).toBe("%PDF");
   await expect(page.locator("html")).toHaveAttribute(
-    "data-shared-file",
-    /^entradas-.*\.pdf$/,
+    "data-opened-host",
+    "web.whatsapp.com",
   );
   await expect(page.locator("html")).toHaveAttribute(
-    "data-shared-type",
-    "application/pdf",
+    "data-opened-path",
+    "/send",
   );
-  await expect(page.locator("html")).toHaveAttribute("data-shared-pdf", "%PDF");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-opened-has-ticket",
+    "true",
+  );
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-opened-features",
+    "noopener,noreferrer",
+  );
+  expect(
+    await page.locator("html").getAttribute("data-native-share-called"),
+  ).toBeNull();
+  await expect(
+    page.getByText("WhatsApp Web no adjunta archivos automáticamente.", {
+      exact: false,
+    }),
+  ).toBeVisible();
   await page.evaluate(() =>
-    Object.defineProperty(navigator, "canShare", {
-      value: () => false,
+    Object.defineProperty(navigator.clipboard, "write", {
+      value: async () => {
+        throw new DOMException("Denied", "NotAllowedError");
+      },
       configurable: true,
     }),
   );
-  const fallbackDownload = page.waitForEvent("download");
-  await shareButton.click();
-  expect((await fallbackDownload).suggestedFilename()).toMatch(
-    /^entradas-.*\.pdf$/,
-  );
+  await page
+    .getByRole("button", { name: /^Copiar imagen de boleta/ })
+    .first()
+    .click();
   await expect(
-    page.getByText("El PDF contiene todas tus entradas", { exact: false }),
+    page.getByText(/No se pudo copiar la imagen. Permite el acceso/),
   ).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: "test-results/ticket-image-actions-mobile.png",
+    fullPage: true,
+  });
   await page.goto("/account/tickets");
   await page.getByText("Historial de mis compras", { exact: true }).click();
   await expect(page.locator("table")).toContainText("Confirmada");
@@ -954,4 +1046,77 @@ test("taquilla elige una de cinco boletas y registra solo esa sin renumerar", as
     .getByRole("button", { name: "Seleccionar todas", exact: true })
     .click();
   await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(5);
+});
+
+// Isolated clipboard only: no WhatsApp session or message is used by this test.
+test("una sola boleta se copia al abrir WhatsApp Web sin preparar PDF", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    window.open = (url) => {
+      document.documentElement.dataset.webOpened = new URL(String(url)).host;
+      return null;
+    };
+  });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await login(page, "Comprador demo");
+  const data = await (await page.request.get("/api/state")).json();
+  const eventId = "00000000-0000-4000-8000-000000000002";
+  const type = data.types.find(
+    (t: { event_id: string; name: string }) =>
+      t.event_id === eventId && t.name === "General",
+  );
+  const headers = { origin: "http://127.0.0.1:3100" };
+  const reserved = await page.request.post("/api/commands", {
+    headers,
+    data: {
+      action: "reserve",
+      event_id: eventId,
+      items: [{ ticket_type_id: type.id, quantity: 1 }],
+      buyer_name: "Ensayo",
+      buyer_email: data.actor.email,
+      admission_age_confirmed: true,
+      idempotency_key: crypto.randomUUID(),
+    },
+  });
+  expect(reserved.ok()).toBe(true);
+  const order = await reserved.json();
+  expect(
+    (
+      await page.request.post("/api/commands", {
+        headers,
+        data: { action: "demo_payment", order_id: order.order_id },
+      })
+    ).ok(),
+  ).toBe(true);
+  let pdfRequests = 0;
+  page.on("request", (request) => {
+    if (
+      request.url().endsWith("/api/tickets") &&
+      request.postDataJSON()?.format === "pdf"
+    )
+      pdfRequests++;
+  });
+  await page.goto(`/tickets/${order.order_id}`);
+  await page
+    .getByRole("button", { name: "Compartir por WhatsApp Web", exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole("status")
+      .filter({
+        hasText: "Imagen copiada. Pégala en WhatsApp Web con Ctrl+V.",
+      }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(async () => {
+      const items = await navigator.clipboard.read();
+      return items[0].types;
+    }),
+  ).toContain("image/png");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-web-opened",
+    "web.whatsapp.com",
+  );
+  expect(pdfRequests).toBe(0);
 });

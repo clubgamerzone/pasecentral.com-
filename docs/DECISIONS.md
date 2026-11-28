@@ -234,3 +234,11 @@ Metadatos dinámicos del servidor solo para eventos publicados; portada JPEG1200
 ## Comercio Wompi por organización — 2026-11-28
 
 Propietario solicita que cada cliente reciba en su propio comercio. Configuración versionada cifrada por organización, vínculo permanente en pago al reservar, webhook estable de organización y conciliación con llaves originales. Cambios de configuración no redirigen pagos existentes; sin fallback silencioso. Se preserva comercio global para legacy. RootAES privada existente y contexto vinculado al ciphertext; RLS sin acceso directo a secretos, permisos solo membresía de organización/global. Guía docs/ORGANIZATION_WOMPI.md explica rotación externa, límites y operación. Sin custodia/splits/transferencias.
+
+## WhatsApp Web como destino único — 2026-11-28
+
+Propietario rechaza menú del sistema de navigator.share. Se cambia botón a Compartir por WhatsApp Web: pestaña directa del dominio fijo con mensaje preparado, enlace solo si servidor lo permite y PNG individual para copiar/descargar y pegar o adjuntar manualmente. PDF opcional, sin precarga automática. Sin envío automático ni elección de contacto; mantiene permisos/owner_only, credenciales existentes y exclusión de preimpresas. Código/QA/límites: docs/WHATSAPP_WEB_SHARING.md. Worktree separado de clasificación de pruebas no autorizada para producción.
+
+## Clasificación comercial de pruebas — 2026-11-28
+
+Propietario confirma tres compras de prueba con cobros reales y pide retirar ventas, conservando boletas. Se implementa is_test reversible por admin global y auditado, no eliminación financiera. Se excluye de métricas comerciales/recientes/CSVventas y se conservan cobrosCSV/caja, boletas/QR y cupos; análisis detalla pruebas y total de cobros por separado. Archivos/uso/QA en docs/TEST_PURCHASES.md. No se devuelven fondos ni se anulan entradas al clasificar.

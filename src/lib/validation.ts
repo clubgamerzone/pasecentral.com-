@@ -49,6 +49,12 @@ const items = z
   .max(10);
 export const commands = z.discriminatedUnion("action", [
   z.object({
+    action: z.literal("order_test_classification"),
+    order_id: id,
+    is_test: z.boolean(),
+    reason: text,
+  }),
+  z.object({
     action: z.literal("organization_save"),
     organization_id: id.optional(),
     name: text,

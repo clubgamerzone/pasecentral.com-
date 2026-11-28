@@ -583,3 +583,16 @@ Implementación local migración016, organization-wompi.ts/wompi-webhook.ts, ada
 ## Título compartido con organización — 2026-11-28
 
 Propietario pide evento + comercio: event-sharing.ts une organización pública y genera title/og:title/twitter:title como evento | organización; no consulta secretosWompi.3pruebasSQL/imagen/metadata y lint/tipos/build aprobados, E2E de ambas rutas añadido; documentación EVENT_SOCIAL_PREVIEWS.md. Wompi sigue en takeover manual pendiente y no se hicieron llamadas CUA para esta mejora.
+
+## Compartir exclusivamente por WhatsApp Web — 2026-11-28
+
+Implementado en worktree codex/whatsapp-web desde publicado26cf18d. Se retira navigator.share, fija web.whatsapp.com/send y descarga PDF, sin selector genérico ni envío automático.2pruebasURL/E2E comprador aprobados, lint/tipos/build webpack aprobados; suite completa registrada al concluir. Source/tests/docs no incluyen is_test ni trabajo pendiente de historial/APK. Guía WHATSAPP_WEB_SHARING.md. Pendiente publicación y verificación manual externa; ningún mensaje enviado.
+
+Ampliación autorizada por propietario: prioriza imágenesPNG para WhatsApp/copiar-pegar, PDF permanece opcional. ClipboardItem/imagePNG original2240x2560 por boleta, éxito solo tras escritura; falla sin HTTPS/permisos con descargaalternativa. E2E con clipboard real y Ctrl+V aprobado. Autoriza publicar también clasificación de compras de prueba b20ba0e, previamente solo desarrollo. Se incorporará explícitamente; sin historial/APK ni CUA durante takeover Wompi pendiente. Resultados finales después de integrar en esta guía y WHATSAPP_WEB_SHARING.md.
+
+## Compras de prueba conservando boletas — 2026-11-28
+
+Local017/orders.is_test y comando global auditado; UI marcar/mostrar/restaurar. Análisis comercial y ventasCSV excluyen pruebas; inventario/QR/caja/pagos/asistentes/incidencias conservados.176pruebas/23archivos yE2E1/1 aprobados. Tres confirmadas reales en producción identificadas por lectura (2Wompi+1taquilla); otras3sinboletas no incluidas. Sin escritura aún y sin CUA durante takeover Wompi. Guía TEST_PURCHASES.md; pendiente autorización publicación/migración/clasificación.
+
+## Entrega autorizada 2026-11-28: WhatsApp e imagenes y compras de prueba
+El propietario autorizo incluir ambas funciones en produccion. Verificacion conjunta: 175 pruebas en 24 archivos, cinco recorridos Playwright (imagenes multiples, copia automatica individual, preimpresas, clasificacion reversible y configuracion de impresora), lint, tipos y build webpack aprobados. Portapapeles PNG original 2240x2560 y pegado Ctrl+V comprobados en Chromium aislado; no se envio ningun mensaje real. Despliegue y migracion 017 pendientes al preparar este commit.

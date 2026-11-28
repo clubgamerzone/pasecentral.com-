@@ -294,7 +294,11 @@ export function AnalyticsPanel({
             ? "Saldo positivo"
             : "Saldo cero",
         s.sold_tickets > 0 ? "Ventas registradas" : "Sin ventas",
-        s.approved_cop > 0 ? "Cobros registrados" : "Sin cobros",
+        s.test_orders > 0
+          ? "Excluye cobros de compras de prueba"
+          : s.approved_cop > 0
+            ? "Cobros registrados"
+            : "Sin cobros",
         "Promedio del período",
         "Asistencia registrada",
         s.available === null
@@ -444,6 +448,21 @@ export function AnalyticsPanel({
         </div>
       ) : r && s ? (
         <>
+          {s.test_orders > 0 && (
+            <details className="notice" style={{ marginBottom: 20 }}>
+              <summary>
+                {s.test_orders} compras de prueba excluidas de las ventas
+                comerciales
+              </summary>
+              <p>Sus boletas y QR se conservan y siguen ocupando cupo.</p>
+              <p>
+                Cobros aprobados de pruebas: {money(s.test_approved_cop)}.
+                Cobros aprobados totales, incluyendo pruebas:{" "}
+                {money(s.total_approved_cop)}. No significa dinero abonado al
+                banco. Caja y el CSV de pagos conservan todos los cobros.
+              </p>
+            </details>
+          )}
           {data.environment !== "production" && (
             <div className="notice" style={{ marginBottom: 20 }}>
               Wompi está en modo de pruebas. Estos indicadores usan únicamente
@@ -471,7 +490,7 @@ export function AnalyticsPanel({
                 `${s.complimentary_tickets} cortesías · ${s.cancelled_tickets} anuladas`,
               ],
               [
-                "Cobros aprobados",
+                "Cobros comerciales aprobados",
                 money(s.approved_cop),
                 "Por fecha de aprobación; no es depósito bancario",
               ],

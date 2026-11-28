@@ -13,6 +13,7 @@ import {
 } from "@/lib/print-settings";
 import type { Row } from "@/lib/db";
 import { ticketCounter } from "@/lib/ticket-number";
+import { TicketImageActions } from "./ticket-image-actions";
 
 let temporarySettings: string | null = null;
 function readSettings() {
@@ -312,6 +313,12 @@ export function PaperTickets({
                   Eliminar boleta
                 </button>
               </div>
+            )}
+            {!t.preprinted && t.status === "valid" && t.layout?.image && (
+              <TicketImageActions
+                image={t.layout.image}
+                number={t.visible_number}
+              />
             )}
           </figure>
         ))}

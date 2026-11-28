@@ -2,6 +2,16 @@ export const auditOperations: Record<
   string,
   { label: string; description: string }
 > = {
+  order_marked_test: {
+    label: "Compra marcada como prueba",
+    description:
+      "Excluye la compra de ventas comerciales y gráficas. Conserva cobros, caja, boletas y QR; no realiza devoluciones.",
+  },
+  order_restored_commercial: {
+    label: "Compra restaurada a ventas comerciales",
+    description:
+      "Revierte la clasificación de prueba e incluye de nuevo la compra en ventas y análisis; no emite entradas ni cobra otra vez.",
+  },
   organization_wompi_saved: {
     label: "Comercio Wompi preparado",
     description:

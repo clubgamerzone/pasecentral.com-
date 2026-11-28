@@ -26,6 +26,8 @@ import { browserId } from "@/lib/browser-id";
 import { purchaseSelection } from "@/lib/purchase-return";
 import { PurchaseAccount } from "./purchase-account";
 import { PrinterConnection, usePrinterConnection } from "./printer-connection";
+import { whatsappWebUrl } from "@/lib/whatsapp-web";
+import { copyTicketImage } from "@/lib/ticket-image";
 import {
   PreprintActionDialog,
   type PreprintActionTarget,
@@ -488,8 +490,6 @@ export function Tickets({
   const [doc, setDoc] = useState<Row | null>(null),
     [error, setError] = useState(""),
     [printing, setPrinting] = useState(false),
-    [shareFile, setShareFile] = useState<File | null>(null),
-    [sharing, setSharing] = useState(false),
     [shareHelp, setShareHelp] = useState(false),
     [printJobs, setPrintJobs] = useState<Row[]>([]),
     [printSource, setPrintSource] = useState<"browser" | "qz">("browser"),
@@ -556,59 +556,38 @@ export function Tickets({
       notify((e as Error).message, true);
     }
   }
-  useEffect(() => {
-    if (!doc || preprinted) return;
-    let active = true;
-    fetch("/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        order_id: orderId,
-        owner_only: ownedOnly,
-        share: location.hash.slice(1) || undefined,
-        format: "pdf",
-      }),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("No se pudo preparar el PDF");
-        const file = new File([await res.blob()], `entradas-${orderId}.pdf`, {
-          type: "application/pdf",
-        });
-        if (active) setShareFile(file);
-      })
-      .catch(() => {
-        if (active) setShareHelp(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [doc, orderId, preprinted, ownedOnly]);
-  async function sharePdf() {
-    if (!shareFile || !doc) return;
-    if (!navigator.canShare?.({ files: [shareFile] }) || !navigator.share) {
-      setShareHelp(true);
-      await pdf();
-      return;
-    }
-    setSharing(true);
-    try {
-      // The PDF is prepared before the click, preserving the browser's user activation.
-      await navigator.share({
-        files: [shareFile],
-        title: `Entradas · ${doc.event.title}`,
-        text: "Tus entradas de Pase Central. Cada QR admite un ingreso; no lo publiques.",
-      });
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") {
-        setShareHelp(true);
-        notify(
-          "No se pudo compartir el archivo. Descarga el PDF y adjúntalo en WhatsApp.",
-          true,
-        );
+  function sharePdf() {
+    if (!doc) return;
+    // Clipboard write and window.open both begin in the click, before any await.
+    const only = doc.tickets.length === 1 ? doc.tickets[0] : null;
+    let copied: Promise<void> | null = null;
+    if (only?.status === "valid" && only.layout?.image) {
+      try {
+        copied = copyTicketImage(only.layout.image);
+      } catch {
+        copied = Promise.reject(new Error("Imagen no disponible"));
       }
-    } finally {
-      setSharing(false);
     }
+    const ticketUrl = doc.share
+      ? new URL(`/tickets/${orderId}#${doc.share}`, location.origin).href
+      : undefined;
+    window.open(
+      whatsappWebUrl(doc.event.title, ticketUrl),
+      "_blank",
+      "noopener,noreferrer",
+    );
+    setShareHelp(true);
+    if (copied)
+      void copied
+        .then(() =>
+          notify("Imagen copiada. Pégala en WhatsApp Web con Ctrl+V."),
+        )
+        .catch(() =>
+          notify(
+            "No se pudo copiar la imagen. Usa Descargar imagen y adjúntala en WhatsApp Web.",
+            true,
+          ),
+        );
   }
   async function print(qz = false) {
     if (
@@ -860,7 +839,7 @@ export function Tickets({
           </div>
           <p className="helper">
             Marca las casillas debajo de las boletas. La selección solo afecta
-            la impresión; el PDF y el archivo compartido conservan todas las
+            la impresión; el PDF y el enlace compartido conservan todas las
             entradas. El consecutivo es único por evento y no cambia al
             reimprimir.
           </p>
@@ -908,25 +887,20 @@ export function Tickets({
           </>
         )}
         {!preprinted && (
-          <button
-            className="btn"
-            onClick={sharePdf}
-            disabled={!shareFile || sharing}
-          >
+          <button className="btn" onClick={sharePdf}>
             <Share2 />
-            {sharing
-              ? "Compartiendo…"
-              : !shareFile
-                ? "Preparando PDF para compartir…"
-                : "Compartir PDF por WhatsApp"}
+            Compartir por WhatsApp Web
           </button>
         )}
       </div>
       {shareHelp && (
         <div className="notice" style={{ marginTop: 16 }}>
-          El PDF contiene todas tus entradas, una por página y cada una con su
-          QR. En WhatsApp Web abre el chat, pulsa Adjuntar → Documento y
-          selecciona el PDF descargado.
+          En WhatsApp Web elige el contacto y revisa el mensaje antes de
+          enviarlo. Para enviar una boleta como imagen, pulsa Copiar imagen
+          debajo de ella y pégala con Ctrl+V en el chat. También puedes
+          adjuntarla con Descargar imagen. Si hay una sola boleta, el botón de
+          WhatsApp intenta copiarla automáticamente. El PDF sigue disponible en
+          Descargar PDF. WhatsApp Web no adjunta archivos automáticamente.
           <button
             className="btn"
             style={{ marginTop: 12 }}
