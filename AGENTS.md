@@ -832,3 +832,5 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
 - Vistas previas sociales de eventos (2026-11-28): generateMetadata en catchall /events y /eventos, src/lib/event-sharing.ts y GET /api/events/[eventId]/social-image; portada actual/fallback, OG/Twitter en servidor, solo publicado. Guía docs/EVENT_SOCIAL_PREVIEWS.md. Solo local hasta autorización.
 
 - Wompi propio por organización (2026-11-28): migración016, organization-wompi.ts/wompi-webhook.ts, /admin/payments y rutas /api/organizations/[organizationId]/wompi, /api/webhooks/wompi/organizations/[organizationId]. Pagos fijan comercio en reserva; secretos cifrados solo servidor. Operación/QA/rotación: docs/ORGANIZATION_WOMPI.md. Pendiente publicación/configuración según autorización.
+
+- Compras de prueba sin borrar boletas/cobros (2026-11-28): migración017, order_test_classification en service/validation, filtro comercial en analytics/CSV y mostrar/restaurar en Ventas. Global únicamente, reversible/auditado; QR/cupo/caja preservados. Guía docs/TEST_PURCHASES.md; pendiente publicación/clasificación autorizada.

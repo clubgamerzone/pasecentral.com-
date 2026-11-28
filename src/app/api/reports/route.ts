@@ -30,17 +30,34 @@ export async function GET(req: Request) {
     const inPeriod = (date: string | Date) =>
       (!filters.from || bogotaDay(date) >= filters.from) &&
       (!filters.to || bogotaDay(date) <= filters.to);
-    const orders = data.orders.filter(
+    const allOrders = data.orders.filter(
       (o) => ids.has(o.event_id) && inPeriod(o.confirmed_at ?? o.created_at),
     );
-    const orderIds = new Set(orders.map((o) => o.id));
+    const orders = allOrders.filter(
+      (o) => !o.is_test || url.searchParams.get("include_tests") === "1",
+    );
+    const orderIds = new Set(allOrders.map((o) => o.id));
+    const eventOrders = new Map(
+      data.orders.filter((o) => ids.has(o.event_id)).map((o) => [o.id, o]),
+    );
     const tables = {
       sales: orders,
+      payments: data.payments
+        .filter(
+          (p) =>
+            eventOrders.has(p.order_id) &&
+            inPeriod(p.verified_at ?? p.created_at),
+        )
+        .map((p) => ({
+          ...p,
+          event_id: eventOrders.get(p.order_id)!.event_id,
+          is_test: eventOrders.get(p.order_id)!.is_test,
+        })),
       attendees: data.tickets.filter((t) => orderIds.has(t.order_id)),
       cash: data.sessions.filter(
         (s) => ids.has(s.event_id) && inPeriod(s.closed_at ?? s.opened_at),
       ),
-      incidents: orders.filter((o) =>
+      incidents: allOrders.filter((o) =>
         ["pending_payment", "expired", "needs_review"].includes(o.status),
       ),
     };

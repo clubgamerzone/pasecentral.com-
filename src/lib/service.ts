@@ -674,6 +674,33 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
     );
     if (actorProfile.deleted_at) fail("Esta cuenta fue eliminada", 401);
     switch (c.action) {
+      case "order_test_classification": {
+        if (!(await admin(tx, a)))
+          fail(
+            "Solo el administrador global puede clasificar compras de prueba",
+            403,
+          );
+        const order = await one(
+          tx,
+          "SELECT id,is_test FROM orders WHERE id=$1 FOR UPDATE",
+          [c.order_id],
+        );
+        if (order.is_test === c.is_test)
+          return { order_id: order.id, is_test: c.is_test, unchanged: true };
+        await tx.query("UPDATE orders SET is_test=$2 WHERE id=$1", [
+          order.id,
+          c.is_test,
+        ]);
+        await audit(
+          tx,
+          a,
+          c.is_test ? "order_marked_test" : "order_restored_commercial",
+          "order",
+          order.id,
+          { reason: c.reason },
+        );
+        return { order_id: order.id, is_test: c.is_test };
+      }
       case "organization_save": {
         if (!(await admin(tx, a)))
           fail(

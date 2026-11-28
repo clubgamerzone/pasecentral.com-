@@ -583,3 +583,7 @@ Implementación local migración016, organization-wompi.ts/wompi-webhook.ts, ada
 ## Título compartido con organización — 2026-11-28
 
 Propietario pide evento + comercio: event-sharing.ts une organización pública y genera title/og:title/twitter:title como evento | organización; no consulta secretosWompi.3pruebasSQL/imagen/metadata y lint/tipos/build aprobados, E2E de ambas rutas añadido; documentación EVENT_SOCIAL_PREVIEWS.md. Wompi sigue en takeover manual pendiente y no se hicieron llamadas CUA para esta mejora.
+
+## Compras de prueba conservando boletas — 2026-11-28
+
+Local017/orders.is_test y comando global auditado; UI marcar/mostrar/restaurar. Análisis comercial y ventasCSV excluyen pruebas; inventario/QR/caja/pagos/asistentes/incidencias conservados.176pruebas/23archivos yE2E1/1 aprobados. Tres confirmadas reales en producción identificadas por lectura (2Wompi+1taquilla); otras3sinboletas no incluidas. Sin escritura aún y sin CUA durante takeover Wompi. Guía TEST_PURCHASES.md; pendiente autorización publicación/migración/clasificación.

@@ -1457,6 +1457,7 @@ export function Orders({
 }) {
   const { data, run, busy } = useApp();
   const [selected, setSelected] = useState(""),
+    [showTests, setShowTests] = useState(false),
     [ticketIds, setTicketIds] = useState<string[]>([]),
     [amount, setAmount] = useState(""),
     [reason, setReason] = useState(""),
@@ -1465,6 +1466,7 @@ export function Orders({
       (o) =>
         (!eventId || o.event_id === eventId) &&
         (!orderId || o.id === orderId) &&
+        (customer || orderId || showTests || !o.is_test) &&
         (!customer || o.buyer_user_id === data.actor?.id),
     ),
     order = orders.find((o) => o.id === selected);
@@ -1483,6 +1485,16 @@ export function Orders({
         />
       )}
       <section className="panel">
+        {!customer && (
+          <label>
+            <input
+              type="checkbox"
+              checked={showTests}
+              onChange={(event) => setShowTests(event.target.checked)}
+            />{" "}
+            Mostrar compras de prueba
+          </label>
+        )}
         <OrderTable orders={orders} />
       </section>
       {!customer && (
@@ -1511,6 +1523,38 @@ export function Orders({
           {order && (
             <>
               <div className="buttons">
+                {data.permissions.admin && (
+                  <button
+                    className="btn small"
+                    disabled={busy}
+                    onClick={() => {
+                      const reason = prompt(
+                        order.is_test
+                          ? "Restaurar esta compra a las ventas comerciales. Motivo:"
+                          : "Excluir esta compra de las ventas comerciales como prueba. Los cobros, la caja, las boletas y los QR se conservan. No se devuelve dinero. Motivo:",
+                        order.is_test
+                          ? "Restaurar compra comercial"
+                          : "Compra de prueba del administrador",
+                      );
+                      if (reason?.trim())
+                        void run(
+                          {
+                            action: "order_test_classification",
+                            order_id: order.id,
+                            is_test: !order.is_test,
+                            reason,
+                          },
+                          order.is_test
+                            ? "Compra restaurada"
+                            : "Compra marcada como prueba",
+                        );
+                    }}
+                  >
+                    {order.is_test
+                      ? "Restaurar como venta comercial"
+                      : "Marcar compra como prueba"}
+                  </button>
+                )}
                 <button
                   className="btn small"
                   disabled={busy}
@@ -1735,7 +1779,16 @@ export function Reports() {
       </p>
       <div className="report-grid" style={{ marginTop: 20 }}>
         {[
-          ["sales", "Ventas", "Órdenes, canal, importes y estado."],
+          [
+            "sales",
+            "Ventas comerciales",
+            "Órdenes, canal, importes y estado. Excluye compras de prueba.",
+          ],
+          [
+            "payments",
+            "Todos los pagos",
+            "Cobros registrados, incluyendo compras de prueba identificadas. No implica abono bancario.",
+          ],
           [
             "attendees",
             "Asistentes",

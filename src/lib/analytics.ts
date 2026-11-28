@@ -86,7 +86,18 @@ export function buildAnalytics(
   );
   const eventById = new Map(events.map((e) => [e.id, e])),
     eventIds = new Set(eventById.keys());
-  const allOrders = d.orders.filter((o) => eventIds.has(o.event_id)),
+  const operationalOrders = d.orders.filter((o) => eventIds.has(o.event_id));
+  const testOrders = operationalOrders.filter(
+    (o) => o.is_test && inPeriod(o.confirmed_at ?? o.created_at, f),
+  );
+  const testIds = new Set(testOrders.map((o) => o.id));
+  const testApproved = d.payments.filter(
+    (p) =>
+      testIds.has(p.order_id) &&
+      p.status === "approved" &&
+      inPeriod(p.verified_at ?? p.created_at, f),
+  );
+  const allOrders = operationalOrders.filter((o) => !o.is_test),
     orders = allOrders.filter((o) =>
       inPeriod(o.confirmed_at ?? o.created_at, f),
     );
@@ -140,7 +151,7 @@ export function buildAnalytics(
         ids = new Set(paid.map((o) => o.id)),
         ownTickets = tickets.filter((t) => t.event_id === e.id);
       const committedIds = new Set(
-        allOrders
+        operationalOrders
           .filter(
             (o) =>
               o.event_id === e.id &&
@@ -388,6 +399,10 @@ export function buildAnalytics(
     ages,
     rejections,
     summary: {
+      test_orders: testOrders.length,
+      test_approved_cop: sum(testApproved, "amount_cop"),
+      total_approved_cop:
+        sum(approved, "amount_cop") + sum(testApproved, "amount_cop"),
       events: events.length,
       paid_orders: paidOrders.length,
       sold_tickets: paidTickets.length,
@@ -479,7 +494,7 @@ export async function analytics(db: DB, a: Actor, input: unknown = {}) {
       .map((e) => e.id);
     const orders = (
       await tx.query(
-        "SELECT id,event_id,status,channel,total_cop,created_at,confirmed_at,reservation_expires_at,buyer_user_id,created_by,buyer_category FROM orders WHERE event_id=ANY($1::uuid[])",
+        "SELECT id,event_id,status,channel,total_cop,created_at,confirmed_at,reservation_expires_at,buyer_user_id,created_by,buyer_category,is_test FROM orders WHERE event_id=ANY($1::uuid[])",
         [ids],
       )
     ).rows;

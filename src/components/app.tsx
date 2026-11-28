@@ -1136,7 +1136,9 @@ export function Dashboard() {
           Lista reciente de todos tus eventos administrados, independiente de
           los filtros del análisis.
         </p>
-        <OrderTable orders={managedOrders.slice(0, 6)} />
+        <OrderTable
+          orders={managedOrders.filter((o) => !o.is_test).slice(0, 6)}
+        />
       </section>
     </>
   );
@@ -1163,6 +1165,7 @@ export function OrderTable({ orders }: { orders: Row[] }) {
               <td>
                 <strong>{o.buyer_name || "Venta física anónima"}</strong>
                 <div className="helper">{o.id.slice(0, 8).toUpperCase()}</div>
+                {o.is_test && <span className="badge">Compra de prueba</span>}
               </td>
               <td>{data.events.find((e) => e.id === o.event_id)?.title}</td>
               <td>
