@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   Download,
   Printer,
-  Share2,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -26,8 +25,7 @@ import { browserId } from "@/lib/browser-id";
 import { purchaseSelection } from "@/lib/purchase-return";
 import { PurchaseAccount } from "./purchase-account";
 import { PrinterConnection, usePrinterConnection } from "./printer-connection";
-import { whatsappWebUrl } from "@/lib/whatsapp-web";
-import { copyTicketImage } from "@/lib/ticket-image";
+import { TicketImagesDialog } from "./ticket-image-actions";
 import {
   PreprintActionDialog,
   type PreprintActionTarget,
@@ -490,7 +488,6 @@ export function Tickets({
   const [doc, setDoc] = useState<Row | null>(null),
     [error, setError] = useState(""),
     [printing, setPrinting] = useState(false),
-    [shareHelp, setShareHelp] = useState(false),
     [printJobs, setPrintJobs] = useState<Row[]>([]),
     [printSource, setPrintSource] = useState<"browser" | "qz">("browser"),
     [resolvingPrint, setResolvingPrint] = useState(false);
@@ -555,39 +552,6 @@ export function Tickets({
     } catch (e) {
       notify((e as Error).message, true);
     }
-  }
-  function sharePdf() {
-    if (!doc) return;
-    // Clipboard write and window.open both begin in the click, before any await.
-    const only = doc.tickets.length === 1 ? doc.tickets[0] : null;
-    let copied: Promise<void> | null = null;
-    if (only?.status === "valid" && only.layout?.image) {
-      try {
-        copied = copyTicketImage(only.layout.image);
-      } catch {
-        copied = Promise.reject(new Error("Imagen no disponible"));
-      }
-    }
-    const ticketUrl = doc.share
-      ? new URL(`/tickets/${orderId}#${doc.share}`, location.origin).href
-      : undefined;
-    window.open(
-      whatsappWebUrl(doc.event.title, ticketUrl),
-      "_blank",
-      "noopener,noreferrer",
-    );
-    setShareHelp(true);
-    if (copied)
-      void copied
-        .then(() =>
-          notify("Imagen copiada. Pégala en WhatsApp Web con Ctrl+V."),
-        )
-        .catch(() =>
-          notify(
-            "No se pudo copiar la imagen. Usa Descargar imagen y adjúntala en WhatsApp Web.",
-            true,
-          ),
-        );
   }
   async function print(qz = false) {
     if (
@@ -886,36 +850,8 @@ export function Tickets({
             )}
           </>
         )}
-        {!preprinted && (
-          <button className="btn" onClick={sharePdf}>
-            <Share2 />
-            Compartir por WhatsApp Web
-          </button>
-        )}
+        {!preprinted && <TicketImagesDialog tickets={doc.tickets} />}
       </div>
-      {shareHelp && (
-        <div className="notice" style={{ marginTop: 16 }}>
-          En WhatsApp Web elige el contacto y revisa el mensaje antes de
-          enviarlo. Para enviar una boleta como imagen, pulsa Copiar imagen
-          debajo de ella y pégala con Ctrl+V en el chat. También puedes
-          adjuntarla con Descargar imagen. Si hay una sola boleta, el botón de
-          WhatsApp intenta copiarla automáticamente. El PDF sigue disponible en
-          Descargar PDF. WhatsApp Web no adjunta archivos automáticamente.
-          <button
-            className="btn"
-            style={{ marginTop: 12 }}
-            onClick={() =>
-              window.open(
-                "https://web.whatsapp.com/",
-                "_blank",
-                "noopener,noreferrer",
-              )
-            }
-          >
-            Abrir WhatsApp Web
-          </button>
-        </div>
-      )}
       {printJobs.length > 0 && (
         <section
           className="panel no-print"

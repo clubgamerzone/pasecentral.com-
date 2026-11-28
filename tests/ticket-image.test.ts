@@ -16,7 +16,7 @@ describe("imagen PNG de boleta", () => {
   });
   it("sin HTTPS no promete copia ni escribe otro contenido", async () => {
     vi.stubGlobal("window", { isSecureContext: false });
-    await expect(copyTicketImage(header)).rejects.toThrow("Descargar imagen");
+    await expect(copyTicketImage(header)).rejects.toThrow("HTTPS");
   });
   it("solo confirma una escritura PNG y traduce permiso denegado", async () => {
     const write = vi.fn(async (items: { data: Record<string, Blob> }[]) => {

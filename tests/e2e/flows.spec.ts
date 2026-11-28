@@ -580,34 +580,28 @@ test("comprador reserva varias entradas y pago demo emite QR distintos", async (
   await expect(page.locator(".ticket-sheet")).toBeHidden();
   await page.emulateMedia({ media: "screen" });
   const shareButton = page.getByRole("button", {
-    name: "Compartir por WhatsApp Web",
+    name: "Copiar boletas como imagen",
     exact: true,
   });
-  await expect(shareButton).toBeEnabled();
-  const imageDownload = page.waitForEvent("download");
-  await page
-    .getByRole("button", { name: /^Descargar imagen de boleta/ })
-    .first()
-    .click();
-  const imageFile = await imageDownload;
-  expect(imageFile.suggestedFilename()).toMatch(/^boleta-.*\.png$/);
-  const imageBytes = await readFile((await imageFile.path())!);
-  expect(await sharp(imageBytes).metadata()).toMatchObject({
-    format: "png",
-    width: 2240,
-    height: 2560,
+  await expect(shareButton.first()).toBeEnabled();
+  await shareButton.first().click();
+  const imageDialog = page.getByRole("dialog", {
+    name: "Copiar boletas como imagen",
   });
+  await expect(imageDialog.getByRole("checkbox")).toHaveCount(2);
+  await imageDialog.getByRole("checkbox").nth(1).uncheck();
+  await expect(
+    imageDialog.getByRole("button", { name: /^Copiar imagen de boleta/ }),
+  ).toHaveCount(1);
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page
     .getByRole("button", { name: /^Copiar imagen de boleta/ })
     .first()
     .click();
   await expect(
-    page
-      .getByRole("status")
-      .filter({
-        hasText: "Imagen copiada. Pégala en WhatsApp Web con Ctrl+V.",
-      }),
+    page.getByRole("status").filter({
+      hasText: /copiada.*chat/,
+    }),
   ).toBeVisible();
   const clipboard = await page.evaluate(async () => {
     const items = await navigator.clipboard.read();
@@ -625,7 +619,7 @@ test("comprador reserva varias entradas y pago demo emite QR distintos", async (
       target.dataset.type = event.clipboardData?.files[0]?.type;
       event.preventDefault();
     });
-    document.body.appendChild(target);
+    document.querySelector("dialog[open]")!.appendChild(target);
   });
   await page.locator("#paste-test").click();
   await page.keyboard.press("Control+V");
@@ -633,7 +627,9 @@ test("comprador reserva varias entradas y pago demo emite QR distintos", async (
     "data-type",
     "image/png",
   );
-  await shareButton.click();
+  await imageDialog
+    .getByRole("button", { name: "Cerrar", exact: true })
+    .click();
   const pdfDownload = page.waitForEvent("download");
   await page
     .getByRole("button", { name: "Descargar PDF", exact: true })
@@ -643,30 +639,13 @@ test("comprador reserva varias entradas y pago demo emite QR distintos", async (
   expect(
     (await readFile((await downloaded.path())!)).subarray(0, 4).toString(),
   ).toBe("%PDF");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-opened-host",
-    "web.whatsapp.com",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-opened-path",
-    "/send",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-opened-has-ticket",
-    "true",
-  );
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-opened-features",
-    "noopener,noreferrer",
-  );
+  expect(
+    await page.locator("html").getAttribute("data-opened-host"),
+  ).toBeNull();
   expect(
     await page.locator("html").getAttribute("data-native-share-called"),
   ).toBeNull();
-  await expect(
-    page.getByText("WhatsApp Web no adjunta archivos automáticamente.", {
-      exact: false,
-    }),
-  ).toBeVisible();
+  await shareButton.first().click();
   await page.evaluate(() =>
     Object.defineProperty(navigator.clipboard, "write", {
       value: async () => {
@@ -1049,7 +1028,7 @@ test("taquilla elige una de cinco boletas y registra solo esa sin renumerar", as
 });
 
 // Isolated clipboard only: no WhatsApp session or message is used by this test.
-test("una sola boleta se copia al abrir WhatsApp Web sin preparar PDF", async ({
+test("una sola boleta se copia desde modal sin abrir chats ni preparar PDF", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -1099,14 +1078,17 @@ test("una sola boleta se copia al abrir WhatsApp Web sin preparar PDF", async ({
   });
   await page.goto(`/tickets/${order.order_id}`);
   await page
-    .getByRole("button", { name: "Compartir por WhatsApp Web", exact: true })
+    .getByRole("button", { name: "Copiar boletas como imagen", exact: true })
+    .first()
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Copiar imagen de boleta/ })
     .click();
   await expect(
-    page
-      .getByRole("status")
-      .filter({
-        hasText: "Imagen copiada. Pégala en WhatsApp Web con Ctrl+V.",
-      }),
+    page.getByRole("status").filter({
+      hasText: /copiada.*chat/,
+    }),
   ).toBeVisible();
   expect(
     await page.evaluate(async () => {
@@ -1114,9 +1096,6 @@ test("una sola boleta se copia al abrir WhatsApp Web sin preparar PDF", async ({
       return items[0].types;
     }),
   ).toContain("image/png");
-  await expect(page.locator("html")).toHaveAttribute(
-    "data-web-opened",
-    "web.whatsapp.com",
-  );
+  expect(await page.locator("html").getAttribute("data-web-opened")).toBeNull();
   expect(pdfRequests).toBe(0);
 });

@@ -20,7 +20,7 @@ export function copyTicketImage(image: string) {
   )
     return Promise.reject(
       new Error(
-        "Este navegador no permite copiar imágenes aquí. Usa Descargar imagen o abre Pase Central con HTTPS.",
+        "Este navegador no permite copiar imágenes aquí. Abre Pase Central con HTTPS en un navegador compatible.",
       ),
     );
   // Keep write in the user gesture; do not fetch or await before clipboard.write.
@@ -28,7 +28,7 @@ export function copyTicketImage(image: string) {
     .write([new ClipboardItem({ "image/png": ticketPngBlob(image) })])
     .catch(() => {
       throw new Error(
-        "No se pudo copiar la imagen. Permite el acceso al portapapeles o usa Descargar imagen para adjuntarla en WhatsApp Web.",
+        "No se pudo copiar la imagen. Permite el acceso al portapapeles e inténtalo de nuevo.",
       );
     });
 }

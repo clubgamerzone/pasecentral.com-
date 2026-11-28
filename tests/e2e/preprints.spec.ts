@@ -44,7 +44,7 @@ test("lote sin activar se imprime sin vender, taquilla confirma pago y acceso lo
     blocked = original.tickets[1];
   await expect(
     page.getByRole("button", {
-      name: "Compartir por WhatsApp Web",
+      name: "Copiar boletas como imagen",
       exact: true,
     }),
   ).toHaveCount(0);
