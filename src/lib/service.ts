@@ -431,6 +431,14 @@ export async function createOrder(
       cash?.id ?? null,
     ],
   );
+  if (web) {
+    const { organizationPaymentAccount } = await import("./organization-wompi");
+    const accountId = await organizationPaymentAccount(tx, e.organization_id);
+    await tx.query("UPDATE payments SET wompi_account_id=$2 WHERE id=$1", [
+      payment.id,
+      accountId,
+    ]);
+  }
   if (cash)
     await tx.query(
       "INSERT INTO cash_movements(cash_session_id,payment_id,type,amount_cop,reason,created_by) VALUES($1,$2,'sale',$3,'Venta en efectivo',$4)",
@@ -1143,12 +1151,17 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
         )
           fail("La reserva ya no está vigente");
         const { checkout } = await import("./wompi");
-        return checkout(o);
+        const { orderWompi } = await import("./organization-wompi");
+        return checkout(o, await orderWompi(tx, o.id));
       }
       case "reconcile": {
         const o = await orderPermit(tx, a, c.order_id, true);
         const { transaction } = await import("./wompi");
-        const p = await transaction(c.transaction_id);
+        const { orderWompi } = await import("./organization-wompi");
+        const p = await transaction(
+          c.transaction_id,
+          await orderWompi(tx, o.id),
+        );
         if (p.reference !== `PC-${o.id}`) fail("Referencia incorrecta");
         const result = await settle(tx, {
           orderId: o.id,

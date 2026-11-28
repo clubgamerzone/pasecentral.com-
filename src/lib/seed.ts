@@ -35,6 +35,10 @@ export async function seed(db: DB) {
       DEMO_ORG,
       "Pase Central · demostración",
     ]);
+    await tx.query(
+      "INSERT INTO organization_wompi_settings(organization_id,mode) VALUES($1,'platform')",
+      [DEMO_ORG],
+    );
     for (const u of USERS)
       await tx.query("INSERT INTO profiles(id,name,email) VALUES($1,$2,$3)", [
         u.id,

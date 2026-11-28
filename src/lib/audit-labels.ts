@@ -2,6 +2,21 @@ export const auditOperations: Record<
   string,
   { label: string; description: string }
 > = {
+  organization_wompi_saved: {
+    label: "Comercio Wompi preparado",
+    description:
+      "Guardó una nueva versión cifrada de llaves para una organización y pausó las nuevas ventas hasta su activación. No cambia pagos anteriores.",
+  },
+  organization_wompi_enabled: {
+    label: "Pagos Wompi de organización activados",
+    description:
+      "Habilitó nuevas ventas online con el comercio propio después de confirmar su webhook.",
+  },
+  organization_wompi_paused: {
+    label: "Pagos online de organización pausados",
+    description:
+      "Pausó nuevas reservas online; conserva el procesamiento de pagos ya iniciados con su comercio original.",
+  },
   preprint_deleted: {
     label: "Boletas preimpresas eliminadas",
     description:

@@ -230,3 +230,7 @@ No aceptar ni firmar hashes opacos: setSha256Type captura JSON en memoria acotad
 ## Vista previa social por evento — 2026-11-28
 
 Metadatos dinámicos del servidor solo para eventos publicados; portada JPEG1200x630 pública mediada por endpoint que revalida estado y conserva bucket privado. Se mantiene afiche completo con contain, fallback con nombre/marca y URL versionada por ID de portada. /events y /eventos comparten canonical; no se cambian robots globales. Detalles/archivos/QA en docs/EVENT_SOCIAL_PREVIEWS.md. Implementación local; no publicar sin autorización.
+
+## Comercio Wompi por organización — 2026-11-28
+
+Propietario solicita que cada cliente reciba en su propio comercio. Configuración versionada cifrada por organización, vínculo permanente en pago al reservar, webhook estable de organización y conciliación con llaves originales. Cambios de configuración no redirigen pagos existentes; sin fallback silencioso. Se preserva comercio global para legacy. RootAES privada existente y contexto vinculado al ciphertext; RLS sin acceso directo a secretos, permisos solo membresía de organización/global. Guía docs/ORGANIZATION_WOMPI.md explica rotación externa, límites y operación. Sin custodia/splits/transferencias.

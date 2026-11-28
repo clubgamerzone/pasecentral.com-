@@ -50,6 +50,7 @@ import { AnalyticsPanel, initialAnalyticsFilters } from "./analytics";
 import { MoneyInput } from "./enhanced-fields";
 import { genders, ageBands } from "@/lib/demographics";
 import { TicketWallet, Organizations } from "./ticket-wallet";
+import { OrganizationPayments } from "./organization-payments";
 import { Preprints } from "./preprints";
 import { landingPage } from "@/lib/landing-page";
 import { purchaseReturn } from "@/lib/purchase-return";
@@ -468,6 +469,8 @@ export function App() {
     );
   else if (path === "/admin/reports" && manage) screen = <Reports />;
   else if (path === "/admin/users" && manage) screen = <UserManagement />;
+  else if (path === "/admin/payments" && data.organizations.length)
+    screen = <OrganizationPayments />;
   else if (path === "/admin/organizations" && data.permissions.admin)
     screen = <Organizations />;
   else if (path === "/box-office" && data.permissions.sell.length)
@@ -529,6 +532,17 @@ export function App() {
             </>
           )}
           <div className="nav-label">Descubre y disfruta</div>
+          {data.organizations.length > 0 && (
+            <nav className="nav">
+              <Link
+                href="/admin/payments"
+                className={path === "/admin/payments" ? "active" : ""}
+              >
+                <Users />
+                Pagos por organización
+              </Link>
+            </nav>
+          )}
           {data.permissions.admin && (
             <nav className="nav">
               <Link

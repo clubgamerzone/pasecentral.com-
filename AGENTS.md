@@ -830,3 +830,5 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
 - Impresión directa por puesto (2026-11-28): printer-connection.tsx, printer.ts, firma y muestra autenticadas en /api/printing; guía de instalación/renovación/QA en docs/PRINT_STATION_SETUP.md. QZ y secretos Production autorizados por propietario; confirmar papel real independientemente de envío.
 
 - Vistas previas sociales de eventos (2026-11-28): generateMetadata en catchall /events y /eventos, src/lib/event-sharing.ts y GET /api/events/[eventId]/social-image; portada actual/fallback, OG/Twitter en servidor, solo publicado. Guía docs/EVENT_SOCIAL_PREVIEWS.md. Solo local hasta autorización.
+
+- Wompi propio por organización (2026-11-28): migración016, organization-wompi.ts/wompi-webhook.ts, /admin/payments y rutas /api/organizations/[organizationId]/wompi, /api/webhooks/wompi/organizations/[organizationId]. Pagos fijan comercio en reserva; secretos cifrados solo servidor. Operación/QA/rotación: docs/ORGANIZATION_WOMPI.md. Pendiente publicación/configuración según autorización.
