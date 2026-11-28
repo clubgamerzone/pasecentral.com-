@@ -97,26 +97,28 @@ export function PrintOptions({
         <p className="notice">
           Una entrada ocupa dos tramos consecutivos de 70 × 40 mm (70 × 80 mm en
           total). El QR y el precio quedan en el talón superior; la parte
-          inferior es para el comprador. Ajuste probado en TEST-019: oscuridad
-          26, velocidad 50,8 mm/s, marca negra y desplazamiento +4 mm mediante
-          impresión ZPL directa.
+          inferior es para el comprador.
         </p>
       )}
       {labelPaper && (
         <>
-          <p className="helper">
-            STARPOS IF4 · transferencia térmica con ribbon · 203 dpi. Coloca la
-            cara imprimible hacia el cabezal.
-          </p>
-          <div className="notice">
-            <strong>Si imprimes desde Chrome:</strong> selecciona en Windows el
-            papel de 70 × {PAPER_SIZES[settings.paper].height} mm, escala 100 %,
-            márgenes Ninguno y sin encabezados ni pies. Para esta cartulina con
-            marcas negras, configura Material → Tipo de medio → No continuo,
-            Sensor de marcas. El ajuste superior del controlador debe quedar en
-            0 mm; el desplazamiento se aplica desde esta página. La selección de
-            detección y oscuridad de abajo solo configura QZ Tray, no Windows.
-          </div>
+          <details className="printer-browser-help">
+            <summary>Ayuda para imprimir desde el navegador</summary>
+            <p className="helper">
+              STARPOS IF4 · transferencia térmica con ribbon · 203 dpi. Coloca
+              la cara imprimible hacia el cabezal.
+            </p>
+            <div className="notice">
+              <strong>Si imprimes desde Chrome:</strong> selecciona en Windows
+              el papel de 70 × {PAPER_SIZES[settings.paper].height} mm, escala
+              100 %, márgenes Ninguno y sin encabezados ni pies. Para esta
+              cartulina con marcas negras, configura Material → Tipo de medio →
+              No continuo, Sensor de marcas. El ajuste superior del controlador
+              debe quedar en 0 mm; el desplazamiento se aplica desde esta
+              página. La selección de detección y oscuridad de abajo solo
+              configura QZ Tray, no Windows.
+            </div>
+          </details>
           {settings.paper === "ticket70x100" && (
             <div className="notice">
               Formato preparado para el papel grande. Debes calibrarlo y

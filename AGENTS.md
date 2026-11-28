@@ -826,3 +826,5 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
 - Dominio pasecentral.app y perfil aislado de producción (2026-11-26): src/lib/config.ts, db.ts y proxy.ts; mapa de reservas, activación, pruebas y recuperación en docs/PRODUCTION_DOMAIN_2026-11-26.md. Mantener desarrollo/ensayos separados de la base nueva; no dar por probado un pago real hasta ensayo del propietario.
 
 - Producción publicada (2026-11-26): https://pasecentral.app, profile live activo con base nueva; Vercel success c767578, callbacks y aliases/WWW verificados. Worker producción activo, staging pausado, sin filas de prueba trasladadas. Estado, ensayos y límites actuales: docs/PRODUCTION_DOMAIN_2026-11-26.md.
+
+- Impresión directa por puesto (2026-11-28): printer-connection.tsx, printer.ts, firma y muestra autenticadas en /api/printing; guía de instalación/renovación/QA en docs/PRINT_STATION_SETUP.md. QZ y secretos Production autorizados por propietario; confirmar papel real independientemente de envío.

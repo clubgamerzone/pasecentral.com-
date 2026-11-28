@@ -214,3 +214,11 @@ Visitantes pueden registrarse desde el evento reutilizando Supabase Auth, confir
 ## Nitidez de documentos — 2026-11-28
 
 Causa: imagen203dpi y umbral blanco/negro compartidos por PDF/pantalla/ZPL. Se separa render digital813dpi desde contornos y QR por módulos de la salida térmica calibrada idéntica. API de documentos procesa rasters secuencialmente; QR de cartera1080px. Diseño, medidas70×80mm y credenciales no cambian. Sin cambios externos/impresora ni migración. Archivos, tamaño/peso y reproducción: docs/TICKET_DOCUMENT_QUALITY.md. PDF sigue siendo raster de alta resolución; arte de origen y hardware mantienen su límite. Adjuntos ya enviados o congelados no se modifican. Entrega local sin publicación automática.
+
+## Configuración de impresión por puesto — 2026-11-28
+
+Pase Central no presenta selección de impresora como si window.print permitiera fijar el destino. Se distingue navegador de impresión directa, con modo por origen/navegador y cola exacta autorizada por servidor. Conexión QZ se comprueba antes de crear trabajos; conectar no envía papel, fallo no cambia de cola ni confirma resultado físico. Información técnica queda en ayuda; activación inexistente se muestra como pendiente. Ruta RAW de scripts no demuestra flujo Chrome/QZ real. Código/activación/pruebas en PRINT_STATION_SETUP.md; sin instalación ni publicación de este cambio local.
+
+## Firma de impresión autorizada y diagnóstico sin ventas — 2026-11-28
+
+QZ usa raíz propia de la estación y RSA2048/SHA512; la clave permanece en servidor y la cadena pública en ruta autenticada. Vercel Production recibe únicamente los secretos de firma y el nombre de cola. El endpoint de muestra produce una boleta ficticia sin persistir órdenes/pagos/tickets; exige permisos/origen y limita solicitudes. Nunca interpreta recepción del conector como impresión física confirmada. Detalles/renovación/evidencia: docs/PRINT_STATION_SETUP.md.

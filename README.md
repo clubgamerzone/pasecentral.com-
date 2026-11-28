@@ -152,3 +152,5 @@ La versión local incorpora dos tramos70×40mm por persona y una vista de pantal
 
 ## Boletas preimpresas sin activar
 Inventario y activación de venta en /box-office/preprints. Lotes con precio/localidad fijos apartan cupo sin registrar ventas; taquilla escanea y confirma cobro para activar el mismo QR, acceso lo usa una vez. Bloqueo de pendientes, asignación y formatos existentes. Migración014 y guía de uso/permisos/ensayo: [docs/PREPRINTED_TICKETS.md](docs/PREPRINTED_TICKETS.md). Implementación local; no confundir con despliegue público ni prueba física.
+
+Impresión directa por puesto: [configuración QZ, firma y prueba sin ventas](docs/PRINT_STATION_SETUP.md). En una orden/lote autorizado, abre Configurar impresora; la alternativa del navegador permanece disponible.

@@ -13,6 +13,53 @@ export class BrowserPrintAdapter implements PrinterAdapter {
     window.print();
   }
 }
+export async function connectQZPrinter() {
+  const printer = process.env.NEXT_PUBLIC_QZ_PRINTER;
+  if (!printer)
+    throw new Error(
+      "La impresión directa todavía no está activada para este puesto. Puedes usar el diálogo del navegador mientras se configura.",
+    );
+  const qz = (await import("qz-tray")).default;
+  qz.security.setCertificatePromise(async (resolve, reject) => {
+    try {
+      const res = await fetch("/api/printing/certificate");
+      if (!res.ok) throw new Error("Certificado QZ no configurado");
+      resolve(await res.text());
+    } catch (e) {
+      reject(e instanceof Error ? e.message : String(e));
+    }
+  });
+  qz.security.setSignatureAlgorithm("SHA512");
+  qz.security.setSignaturePromise((data) => async (resolve, reject) => {
+    try {
+      const res = await fetch("/api/printing/sign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ request: data }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      resolve(body.signature);
+    } catch (e) {
+      reject(e instanceof Error ? e.message : String(e));
+    }
+  });
+  if (!qz.websocket.isActive()) {
+    try {
+      await qz.websocket.connect();
+    } catch {
+      throw new Error(
+        "No se pudo conectar con el conector de impresión. Abre QZ Tray en este equipo y vuelve a intentarlo.",
+      );
+    }
+  }
+  const found = await qz.printers.find(printer);
+  if (!(Array.isArray(found) ? found : [found]).includes(printer))
+    throw new Error(
+      "La impresora configurada no aparece en este equipo. Comprueba su instalación y conexión.",
+    );
+  return { qz, printer };
+}
 export class QZTrayAdapter implements PrinterAdapter {
   async print(tickets: Row[], event: Row, input = DEFAULT_PRINT_SETTINGS) {
     const settings = parsePrintSettings(input);
@@ -53,34 +100,7 @@ export class QZTrayAdapter implements PrinterAdapter {
               settings,
             ),
           );
-    const qz = (await import("qz-tray")).default;
-    qz.security.setCertificatePromise(async (resolve, reject) => {
-      try {
-        const res = await fetch("/api/printing/certificate");
-        if (!res.ok) throw new Error("Certificado QZ no configurado");
-        resolve(await res.text());
-      } catch (e) {
-        reject(e instanceof Error ? e.message : String(e));
-      }
-    });
-    qz.security.setSignatureAlgorithm("SHA512");
-    qz.security.setSignaturePromise((data) => async (resolve, reject) => {
-      try {
-        const res = await fetch("/api/printing/sign", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ request: data }),
-        });
-        const body = await res.json();
-        if (!res.ok) throw new Error(body.error);
-        resolve(body.signature);
-      } catch (e) {
-        reject(e instanceof Error ? e.message : String(e));
-      }
-    });
-    if (!qz.websocket.isActive()) await qz.websocket.connect();
-    const printer = process.env.NEXT_PUBLIC_QZ_PRINTER;
-    if (!printer) throw new Error("Falta impresora QZ configurada");
+    const { qz, printer } = await connectQZPrinter();
     const config = qz.configs.create(printer);
     for (const [index, t] of tickets.entries()) {
       const qr = t.credential;

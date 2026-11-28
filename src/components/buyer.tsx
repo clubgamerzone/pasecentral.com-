@@ -25,6 +25,7 @@ import { PaperTickets, PrintOptions, usePrintSettings } from "./print-options";
 import { browserId } from "@/lib/browser-id";
 import { purchaseSelection } from "@/lib/purchase-return";
 import { PurchaseAccount } from "./purchase-account";
+import { PrinterConnection, usePrinterConnection } from "./printer-connection";
 import {
   PreprintActionDialog,
   type PreprintActionTarget,
@@ -483,6 +484,7 @@ export function Tickets({
     null,
   );
   const [printSettings, updatePrintSettings] = usePrintSettings();
+  const [directPrinter, updatePrinterConnection] = usePrinterConnection();
   const [doc, setDoc] = useState<Row | null>(null),
     [error, setError] = useState(""),
     [printing, setPrinting] = useState(false),
@@ -621,6 +623,10 @@ export function Tickets({
     setPrinting(true);
     const jobs: Row[] = [];
     try {
+      if (qz) {
+        const { connectQZPrinter } = await import("@/lib/printer");
+        await connectQZPrinter();
+      }
       const registered = await run(
         {
           action: preprinted ? "preprint_print_request" : "print_batch_request",
@@ -803,6 +809,13 @@ export function Tickets({
         />
       )}
       {canPrint && (
+        <PrinterConnection
+          direct={directPrinter}
+          update={updatePrinterConnection}
+          disabled={printing || resolvingPrint || printJobs.length > 0}
+        />
+      )}
+      {canPrint && (
         <PrintOptions
           settings={printSettings}
           update={updatePrintSettings}
@@ -862,7 +875,7 @@ export function Tickets({
           <>
             <button
               className="btn"
-              onClick={() => print()}
+              onClick={() => print(directPrinter)}
               disabled={
                 printing ||
                 resolvingPrint ||
@@ -875,7 +888,7 @@ export function Tickets({
                 ? "Preparando impresión…"
                 : `Imprimir seleccionadas (${selectedTickets.length})`}
             </button>
-            {process.env.NEXT_PUBLIC_QZ_PRINTER && (
+            {process.env.NEXT_PUBLIC_QZ_PRINTER && !directPrinter && (
               <button
                 className="btn"
                 onClick={() => print(true)}

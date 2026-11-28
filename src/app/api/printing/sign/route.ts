@@ -16,8 +16,10 @@ export async function POST(req: Request) {
     const d = await state(db, a);
     if (!d.permissions.sell.length) fail("Sin permiso de impresión", 403);
     const body = z
-      .object({ request: z.string().max(25000) })
-      .parse(await jsonBody(req));
+      // One double 70x40 ZPL raster is ~120KB after base64 encoding.
+      // Keep this exception local: other API bodies retain their 32KB limit.
+      .object({ request: z.string().max(200000) })
+      .parse(await jsonBody(req, 256000));
     const parsed = JSON.parse(body.request);
     if (!["print", "printers.find"].includes(parsed.call))
       fail("Operación QZ no autorizada", 403);

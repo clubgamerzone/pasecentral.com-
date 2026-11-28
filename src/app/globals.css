@@ -2747,3 +2747,51 @@ textarea {
     white-space: normal;
   }
 }
+
+@media screen {
+  .printer-connection {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 18px;
+  }
+  .printer-connection .helper {
+    margin: 8px 0 0;
+  }
+  .printer-connection > .btn {
+    flex-shrink: 0;
+  }
+  .printer-setup-dialog > p {
+    margin: 16px 0;
+    line-height: 1.6;
+  }
+  .printer-setup-dialog .form-section {
+    margin-top: 18px;
+  }
+  .printer-setup-dialog ol {
+    padding-left: 22px;
+    line-height: 1.7;
+    margin: 16px 0;
+  }
+  .printer-setup-dialog .btn {
+    white-space: normal;
+  }
+  .printer-browser-help {
+    margin: 14px 0;
+  }
+  .printer-browser-help summary {
+    cursor: pointer;
+    color: var(--green);
+    font-weight: 600;
+  }
+  .printer-browser-help[open] summary {
+    margin-bottom: 14px;
+  }
+}
+@media screen and (max-width: 600px) {
+  .printer-connection {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

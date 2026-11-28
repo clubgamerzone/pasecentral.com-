@@ -12,11 +12,12 @@ export function originCheck(req: Request) {
   )
     fail("La demo solo se permite en localhost", 403);
 }
-export async function jsonBody(req: Request) {
+export async function jsonBody(req: Request, maxBytes = 32000) {
   if (!req.headers.get("content-type")?.includes("application/json"))
     fail("Se requiere JSON", 415);
   const body = await req.text();
-  if (Buffer.byteLength(body) > 32000) fail("Solicitud demasiado grande", 413);
+  if (Buffer.byteLength(body) > maxBytes)
+    fail("Solicitud demasiado grande", 413);
   return JSON.parse(body);
 }
 export function errorResponse(error: unknown) {

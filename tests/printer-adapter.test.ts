@@ -3,7 +3,7 @@ import {
   renderTicketLayout,
   type TicketLayout,
 } from "../src/lib/ticket-layout";
-import { QZTrayAdapter } from "../src/lib/printer";
+import { QZTrayAdapter, connectQZPrinter } from "../src/lib/printer";
 import { paperPreset } from "../src/lib/print-settings";
 
 const qz = vi.hoisted(() => ({
@@ -12,7 +12,8 @@ const qz = vi.hoisted(() => ({
     setSignatureAlgorithm: vi.fn(),
     setSignaturePromise: vi.fn(),
   },
-  websocket: { isActive: () => true, connect: vi.fn() },
+  websocket: { isActive: (): boolean => true, connect: vi.fn() },
+  printers: { find: vi.fn(async () => "Impresora de prueba") },
   configs: { create: vi.fn((name: string) => ({ printer: name })) },
   print: vi.fn(async () => undefined),
 }));
@@ -35,6 +36,7 @@ beforeEach(async () => {
     ticket.layout = await renderTicketLayout(ticket, event);
   vi.clearAllMocks();
   vi.stubEnv("NEXT_PUBLIC_QZ_PRINTER", "Impresora de prueba");
+  qz.printers.find.mockResolvedValue("Impresora de prueba");
 });
 afterEach(() => vi.unstubAllEnvs());
 describe("envío QZ por papel (transporte simulado, sin imprimir)", () => {
@@ -79,4 +81,24 @@ describe("envío QZ por papel (transporte simulado, sin imprimir)", () => {
     expect(command).toContain("\x1b@");
     expect(command).toContain("\x1dv0\x00");
   });
+});
+
+it("configura solo la impresora autorizada y no imprime durante la conexión", async () => {
+  const result = await connectQZPrinter();
+  expect(result.printer).toBe("Impresora de prueba");
+  expect(qz.printers.find).toHaveBeenCalledWith("Impresora de prueba");
+  expect(qz.print).not.toHaveBeenCalled();
+  qz.printers.find.mockResolvedValueOnce("Otra impresora");
+  await expect(connectQZPrinter()).rejects.toThrow("no aparece en este equipo");
+  expect(qz.print).not.toHaveBeenCalled();
+});
+it("explica puestos sin activar y conector cerrado antes de enviar papel", async () => {
+  vi.stubEnv("NEXT_PUBLIC_QZ_PRINTER", "");
+  await expect(connectQZPrinter()).rejects.toThrow("no está activada");
+  vi.stubEnv("NEXT_PUBLIC_QZ_PRINTER", "Impresora de prueba");
+  const active = vi.spyOn(qz.websocket, "isActive").mockReturnValue(false);
+  qz.websocket.connect.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(connectQZPrinter()).rejects.toThrow("Abre QZ Tray");
+  expect(qz.print).not.toHaveBeenCalled();
+  active.mockRestore();
 });
