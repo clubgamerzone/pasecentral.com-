@@ -6,6 +6,7 @@ import { jsonBody, errorResponse } from "@/lib/http";
 import { orderWompi } from "@/lib/organization-wompi";
 import { one } from "@/lib/service";
 import { z } from "zod";
+import { hash } from "./crypto";
 export async function receiveWompi(
   req: Request,
   accountId?: string,
@@ -24,6 +25,16 @@ export async function receiveWompi(
       })
       .parse(body).data.transaction.reference;
     const orderId = z.uuid().parse(hint.slice(3));
+    // Acknowledging a retired reference never approves a payment or issues a ticket.
+    if (
+      (
+        await db.query(
+          "SELECT 1 FROM retired_operation_keys WHERE kind='payment_reference' AND key_hash=$1",
+          [hash(hint)],
+        )
+      ).rows.length
+    )
+      return NextResponse.json({ received: true });
     const payment = await one(
       db,
       "SELECT p.wompi_account_id,e.organization_id FROM payments p JOIN orders o ON o.id=p.order_id JOIN events e ON e.id=o.event_id WHERE p.order_id=$1 AND p.provider='wompi'",
@@ -53,6 +64,15 @@ export async function receiveWompi(
     if (p.reference !== hint)
       fail("Referencia Wompi no coincide con la orden", 401);
     const result = await db.transaction(async (tx) => {
+      if (
+        (
+          await tx.query(
+            "SELECT 1 FROM retired_operation_keys WHERE kind='payment_reference' AND key_hash=$1",
+            [hash(hint)],
+          )
+        ).rows.length
+      )
+        return { received: true };
       const current = await one(
         tx,
         "SELECT p.wompi_account_id,e.organization_id FROM payments p JOIN orders o ON o.id=p.order_id JOIN events e ON e.id=o.event_id WHERE p.order_id=$1 AND p.provider='wompi'",

@@ -35,10 +35,10 @@ export async function currentActor(): Promise<Actor | null> {
     if (!u) return null;
     const p = await one(
       await database(),
-      "SELECT name,deleted_at FROM profiles WHERE id=$1",
+      "SELECT name,deleted_at,suspended_at FROM profiles WHERE id=$1",
       [u.id],
     );
-    if (p.deleted_at) return null;
+    if (p.deleted_at || p.suspended_at) return null;
     return {
       id: u.id,
       name: p.name,
@@ -83,10 +83,12 @@ export async function currentActor(): Promise<Actor | null> {
       user.user_metadata?.terms_version === "2026-10-14" ? "2026-10-14" : null,
     ],
   );
-  const p = await one(db, "SELECT name,deleted_at FROM profiles WHERE id=$1", [
-    user.id,
-  ]);
-  if (p.deleted_at) return null;
+  const p = await one(
+    db,
+    "SELECT name,deleted_at,suspended_at FROM profiles WHERE id=$1",
+    [user.id],
+  );
+  if (p.deleted_at || p.suspended_at) return null;
   return {
     id: user.id,
     name: p.name,
@@ -100,6 +102,13 @@ export async function requireActor() {
 export async function demoLogin(id: string) {
   if (!demoMode()) fail("Demo deshabilitada", 403);
   if (!USERS.some((u) => u.id === id)) fail("Cuenta no válida");
+  const p = await one(
+    await database(),
+    "SELECT deleted_at,suspended_at FROM profiles WHERE id=$1",
+    [id],
+  );
+  if (p.deleted_at || p.suspended_at)
+    fail("Esta cuenta está suspendida o eliminada", 403);
   const exp = Date.now() + 8 * 60 * 60 * 1000;
   const value = `${id}.${exp}`;
   (await cookies()).set("pc-demo", `${value}.${sign(value)}`, {

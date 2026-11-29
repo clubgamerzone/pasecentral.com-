@@ -1,4 +1,5 @@
 import type { DB, Row, Tx } from "./db";
+import { isOwner } from "./owner";
 import { admin, type Actor } from "./service";
 import { demoMode, appEnvironment } from "./config";
 
@@ -65,8 +66,10 @@ export async function state(db: DB, a: Actor | null) {
           .filter((s) => s.event_id === e.id)
           .map((s) => s.role);
         if (manager) manageable.push(e.id);
-        if (manager || roles.includes("box_office")) sellable.push(e.id);
-        if (manager || roles.includes("access_staff")) accessible.push(e.id);
+        if (!e.archived_at && (manager || roles.includes("box_office")))
+          sellable.push(e.id);
+        if (!e.archived_at && (manager || roles.includes("access_staff")))
+          accessible.push(e.id);
         if (
           manager ||
           roles.some((r) => ["box_office", "access_staff"].includes(r))
@@ -253,6 +256,7 @@ export async function state(db: DB, a: Actor | null) {
       demo: demoMode(),
       environment: appEnvironment(),
       actor: a,
+      owner_maintenance: await isOwner(tx, a),
       profile,
       invitations,
       pending_invitation: await (

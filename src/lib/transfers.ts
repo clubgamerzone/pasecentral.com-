@@ -1,4 +1,5 @@
 import type { DB, Tx, Row } from "./db";
+import { ownerId } from "./owner";
 import { one, fail, audit, type Actor } from "./service";
 import { token, hash, encrypt } from "./crypto";
 import { ageRangeCanMeetMinimum } from "./account-rules";
@@ -7,10 +8,17 @@ export async function notifyAccount(
   email: string,
   subject: string,
   message: string,
+  context: { order_id?: string; transfer_id?: string } = {},
 ) {
   await tx.query(
-    "INSERT INTO account_notifications(recipient_email,subject,message) VALUES($1,$2,$3)",
-    [email, subject, message],
+    "INSERT INTO account_notifications(recipient_email,subject,message,order_id,transfer_id) VALUES($1,$2,$3,$4,$5)",
+    [
+      email,
+      subject,
+      message,
+      context.order_id ?? null,
+      context.transfer_id ?? null,
+    ],
   );
 }
 async function rotate(tx: Tx, t: Row, owner: string | null = t.owner_user_id) {
@@ -106,6 +114,7 @@ export async function transferTickets(
       ? "Recibiste un regalo en Pase Central"
       : "Recibiste una transferencia de entradas",
     `Tienes ${tickets.length} entrada(s) pendientes de aceptación. Inicia sesión con este correo y abre Mis entradas. Si no tienes cuenta, créala y confirma tu correo. Dispones de 7 días para aceptar; después vuelven al remitente. Mientras esperan aceptación no autorizan ingreso.`,
+    { transfer_id: r.id },
   );
   await audit(
     tx,
@@ -230,6 +239,7 @@ export async function resolveTransfer(
       accept
         ? "El destinatario aceptó las entradas. Su QR anterior ya no permite ingresar."
         : "La entrega fue rechazada, cancelada o venció. Las entradas vigentes vuelven a estar disponibles en Mis entradas con un QR actualizado.",
+      { transfer_id: id },
     );
   await audit(tx, a, `transfer_${status}`, "ticket_transfer", id, {
     quantity: tickets.length,
@@ -264,89 +274,92 @@ export async function expireTransfers(db: DB) {
   return due.length;
 }
 export async function closeAccount(db: DB, a: Actor) {
-  return db.transaction(async (tx) => {
-    // Serialize deletions with membership/admin changes and ownership operations.
-    const p = await one(tx, "SELECT * FROM profiles WHERE id=$1 FOR UPDATE", [
-      a.id,
-    ]);
-    await tx.query("LOCK TABLE platform_admins IN SHARE ROW EXCLUSIVE MODE");
-    if (p.deleted_at) return {};
-    if (
-      (await tx.query("SELECT 1 FROM platform_admins WHERE user_id=$1", [a.id]))
-        .rows.length &&
-      (await one(tx, "SELECT count(*)::int AS n FROM platform_admins")).n <= 1
-    )
-      fail(
-        "No puedes eliminar el último administrador. Asigna primero otro administrador.",
-      );
-    if (
-      (
-        await tx.query(
-          "SELECT 1 FROM cash_sessions WHERE operator_id=$1 AND closed_at IS NULL",
-          [a.id],
-        )
-      ).rows.length
-    )
-      fail("Cierra tus cajas antes de eliminar la cuenta");
-    await tx.query(
-      "SELECT id FROM events WHERE id IN (SELECT t.event_id FROM tickets t WHERE t.owner_user_id=$1 OR t.id IN (SELECT i.ticket_id FROM ticket_transfer_items i JOIN ticket_transfers r ON r.id=i.transfer_id WHERE r.status='pending' AND (r.from_user_id=$1 OR lower(r.recipient_email)=lower($2)))) ORDER BY id FOR UPDATE",
-      [a.id, a.email ?? ""],
+  return db.transaction((tx) => closeAccountTx(tx, a));
+}
+export async function closeAccountTx(tx: Tx, a: Actor, initiator: Actor = a) {
+  // Serialize deletions with membership/admin changes and ownership operations.
+  const p = await one(tx, "SELECT * FROM profiles WHERE id=$1 FOR UPDATE", [
+    a.id,
+  ]);
+  await tx.query("LOCK TABLE platform_admins IN SHARE ROW EXCLUSIVE MODE");
+  if (p.deleted_at) return {};
+  if (
+    (await tx.query("SELECT 1 FROM platform_admins WHERE user_id=$1", [a.id]))
+      .rows.length &&
+    (await one(tx, "SELECT count(*)::int AS n FROM platform_admins")).n <= 1
+  )
+    fail(
+      "No puedes eliminar el último administrador. Asigna primero otro administrador.",
     );
-    const owned = (
+  if ((await ownerId(tx)) === a.id)
+    fail("La cuenta principal no se puede eliminar", 409);
+  if (
+    (
       await tx.query(
-        "SELECT t.*,i.order_id FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE owner_user_id=$1 ORDER BY t.id FOR UPDATE OF t",
+        "SELECT 1 FROM cash_sessions WHERE operator_id=$1 AND closed_at IS NULL",
         [a.id],
       )
-    ).rows;
-    const pending = (
-      await tx.query(
-        "SELECT DISTINCT r.id FROM ticket_transfers r LEFT JOIN ticket_transfer_items i ON i.transfer_id=r.id LEFT JOIN tickets t ON t.id=i.ticket_id WHERE r.status='pending' AND (r.from_user_id=$1 OR lower(r.recipient_email)=lower($2))",
-        [a.id, a.email],
-      )
-    ).rows;
-    for (const r of pending) {
-      const transfer = await one(
-        tx,
-        "SELECT * FROM ticket_transfers WHERE id=$1",
-        [r.id],
-      );
-      await resolveTransfer(tx, a, r.id, false, transfer.from_user_id === a.id);
-    }
-    for (const t of owned) await rotate(tx, t, null);
+    ).rows.length
+  )
+    fail("Cierra tus cajas antes de eliminar la cuenta");
+  await tx.query(
+    "SELECT id FROM events WHERE id IN (SELECT t.event_id FROM tickets t WHERE t.owner_user_id=$1 OR t.id IN (SELECT i.ticket_id FROM ticket_transfer_items i JOIN ticket_transfers r ON r.id=i.transfer_id WHERE r.status='pending' AND (r.from_user_id=$1 OR lower(r.recipient_email)=lower($2)))) ORDER BY id FOR UPDATE",
+    [a.id, a.email ?? ""],
+  );
+  const owned = (
     await tx.query(
-      "UPDATE tickets SET status=CASE WHEN status='valid' THEN 'cancelled' ELSE status END,owner_user_id=NULL WHERE owner_user_id=$1 OR id=ANY($2::uuid[])",
-      [a.id, owned.map((t) => t.id)],
-    );
-    await revokeOrderLinks(tx, owned);
-    await tx.query("DELETE FROM platform_admins WHERE user_id=$1", [a.id]);
-    await tx.query("DELETE FROM organization_members WHERE user_id=$1", [a.id]);
-    await tx.query("DELETE FROM event_staff WHERE user_id=$1", [a.id]);
-    await tx.query(
-      "DELETE FROM account_notifications WHERE lower(recipient_email)=lower($1) AND status IN ('pending','failed')",
-      [a.email ?? ""],
-    );
-    await tx.query(
-      "UPDATE delivery_jobs SET status='failed',attempts=6,last_error='Cuenta destinataria eliminada' WHERE recipient_user_id=$1 OR (recipient_user_id IS NULL AND order_id IN (SELECT id FROM orders WHERE buyer_user_id=$1))",
+      "SELECT t.*,i.order_id FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE owner_user_id=$1 ORDER BY t.id FOR UPDATE OF t",
       [a.id],
-    );
-    await tx.query(
-      "UPDATE orders SET buyer_user_id=NULL WHERE buyer_user_id=$1",
-      [a.id],
-    );
-    await tx.query(
-      "UPDATE profiles SET deleted_at=now(),name='Cuenta eliminada',email=NULL,phone=NULL,bio='',gender=NULL,age_band=NULL,avatar_path=NULL,updated_at=now() WHERE id=$1",
-      [a.id],
-    );
-    if (
-      !(
-        (await tx.query("SELECT to_regclass('auth.users') AS table_name"))
-          .rows[0].table_name == null
-      )
     )
-      await tx.query("DELETE FROM auth.users WHERE id=$1", [a.id]);
-    await audit(tx, a, "account_deleted", "profile", a.id, {
-      cancelled_unused: owned.filter((t) => t.status === "valid").length,
-    });
-    return {};
+  ).rows;
+  const pending = (
+    await tx.query(
+      "SELECT DISTINCT r.id FROM ticket_transfers r LEFT JOIN ticket_transfer_items i ON i.transfer_id=r.id LEFT JOIN tickets t ON t.id=i.ticket_id WHERE r.status='pending' AND (r.from_user_id=$1 OR lower(r.recipient_email)=lower($2))",
+      [a.id, a.email],
+    )
+  ).rows;
+  for (const r of pending) {
+    const transfer = await one(
+      tx,
+      "SELECT * FROM ticket_transfers WHERE id=$1",
+      [r.id],
+    );
+    await resolveTransfer(tx, a, r.id, false, transfer.from_user_id === a.id);
+  }
+  for (const t of owned) await rotate(tx, t, null);
+  await tx.query(
+    "UPDATE tickets SET status=CASE WHEN status='valid' THEN 'cancelled' ELSE status END,owner_user_id=NULL WHERE owner_user_id=$1 OR id=ANY($2::uuid[])",
+    [a.id, owned.map((t) => t.id)],
+  );
+  await revokeOrderLinks(tx, owned);
+  await tx.query("DELETE FROM platform_admins WHERE user_id=$1", [a.id]);
+  await tx.query("DELETE FROM organization_members WHERE user_id=$1", [a.id]);
+  await tx.query("DELETE FROM event_staff WHERE user_id=$1", [a.id]);
+  await tx.query(
+    "DELETE FROM account_notifications WHERE lower(recipient_email)=lower($1) AND status IN ('pending','failed')",
+    [a.email ?? ""],
+  );
+  await tx.query(
+    "UPDATE delivery_jobs SET status='failed',attempts=6,last_error='Cuenta destinataria eliminada' WHERE recipient_user_id=$1 OR (recipient_user_id IS NULL AND order_id IN (SELECT id FROM orders WHERE buyer_user_id=$1))",
+    [a.id],
+  );
+  await tx.query(
+    "UPDATE orders SET buyer_user_id=NULL WHERE buyer_user_id=$1",
+    [a.id],
+  );
+  await tx.query(
+    "UPDATE profiles SET deleted_at=now(),name='Cuenta eliminada',email=NULL,phone=NULL,bio='',gender=NULL,age_band=NULL,avatar_path=NULL,updated_at=now() WHERE id=$1",
+    [a.id],
+  );
+  if (
+    !(
+      (await tx.query("SELECT to_regclass('auth.users') AS table_name")).rows[0]
+        .table_name == null
+    )
+  )
+    await tx.query("DELETE FROM auth.users WHERE id=$1", [a.id]);
+  await audit(tx, initiator, "account_deleted", "profile", a.id, {
+    cancelled_unused: owned.filter((t) => t.status === "valid").length,
   });
+  return {};
 }

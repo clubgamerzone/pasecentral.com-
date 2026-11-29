@@ -64,6 +64,18 @@ export async function preprintCommand(
     if (
       (
         await tx.query(
+          "SELECT 1 FROM retired_operation_keys WHERE kind='preprint_request' AND key_hash=$1",
+          [hash(c.idempotency_key)],
+        )
+      ).rows.length
+    )
+      fail(
+        "Este lote pertenece a una operación eliminada; prepara una solicitud nueva",
+        410,
+      );
+    if (
+      (
+        await tx.query(
           "SELECT 1 FROM preprint_batch_deletions WHERE request_key=$1",
           [c.idempotency_key],
         )
@@ -84,7 +96,7 @@ export async function preprintCommand(
         fail("Solicitud ya utilizada", 409);
       return { batch_id: prior.id };
     }
-    if (!["draft", "published"].includes(e.status))
+    if (e.archived_at || !["draft", "published"].includes(e.status))
       fail("El evento no admite nuevos lotes");
     await assignee(tx, c.assigned_to, e.id);
     await enough(tx, e, [

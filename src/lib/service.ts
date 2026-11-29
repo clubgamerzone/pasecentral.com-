@@ -246,6 +246,7 @@ async function issue(tx: Tx, o: Row, e: Row, preprint?: Row) {
         p.email,
         "Tu compra para regalo fue confirmada",
         "El destinatario tiene 7 días para aceptar tus entradas desde Mis entradas. Puedes consultar o cancelar la entrega pendiente desde tu cuenta.",
+        { order_id: o.id },
       );
   } else if (o.buyer_email)
     await tx.query("INSERT INTO delivery_jobs(order_id) VALUES($1)", [o.id]);
@@ -287,6 +288,18 @@ export async function createOrder(
         `Confirma que los asistentes cumplen la edad mínima de ${e.minimum_age} años`,
       );
   }
+  if (
+    (
+      await tx.query(
+        "SELECT 1 FROM retired_operation_keys WHERE kind='order_request' AND key_hash=$1",
+        [hash(c.idempotency_key)],
+      )
+    ).rows.length
+  )
+    fail(
+      "Esta solicitud pertenece a una operación eliminada; inicia una venta nueva",
+      410,
+    );
   const prior = (
     await tx.query(
       "SELECT id,created_by,event_id FROM orders WHERE idempotency_key=$1",
@@ -298,7 +311,8 @@ export async function createOrder(
       fail("Clave de solicitud ya utilizada", 409);
     return { order_id: prior.id };
   }
-  if (e.status !== "published") fail("Este evento no tiene ventas abiertas");
+  if (e.archived_at || e.status !== "published")
+    fail("Este evento no tiene ventas abiertas");
   await expire(tx, e.id);
   await enough(tx, e, c.items, preprint?.id);
   const channel = web ? "web" : complimentary ? "complimentary" : "box_office";
@@ -669,10 +683,11 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
   return db.transaction(async (tx) => {
     const actorProfile = await one(
       tx,
-      "SELECT deleted_at FROM profiles WHERE id=$1 FOR KEY SHARE",
+      "SELECT deleted_at,suspended_at FROM profiles WHERE id=$1 FOR KEY SHARE",
       [a.id],
     );
     if (actorProfile.deleted_at) fail("Esta cuenta fue eliminada", 401);
+    if (actorProfile.suspended_at) fail("Esta cuenta está suspendida", 401);
     switch (c.action) {
       case "order_test_classification": {
         if (!(await admin(tx, a)))
@@ -813,6 +828,11 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
       case "event_status": {
         await permit(tx, a, c.event_id, "manage");
         const e = await lockEvent(tx, c.event_id);
+        if (e.archived_at)
+          fail(
+            "Restaura el evento desde Mantenimiento antes de cambiar su estado",
+            409,
+          );
         const transitions: Record<string, string[]> = {
           draft: ["published", "cancelled"],
           published: ["sales_closed", "cancelled"],
