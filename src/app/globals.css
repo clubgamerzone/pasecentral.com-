@@ -1337,7 +1337,7 @@ textarea {
 .analytics-metric {
   border-top: 3px solid currentColor;
 }
-.analytics-metrics.metrics-compact > .metric:nth-child(n + 5) {
+.analytics-metrics.metrics-compact > .metric:nth-child(n + 6) {
   display: none;
 }
 .analytics-alerts {
@@ -2794,4 +2794,9 @@ textarea {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* Five primary sales indicators, including estimated net sales. */
+.analytics-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 }

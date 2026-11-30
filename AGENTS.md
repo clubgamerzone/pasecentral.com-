@@ -844,3 +844,5 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
 - Mantenimiento individual (2026-11-28, desarrollo): Ventas y boletas individuales en /admin/maintenance, busqueda por comprador/correo/numero/serial y acciones por fila. owner-selection.tsx y maintenance-selection.ts; guia docs/OWNER_MAINTENANCE.md. Borrar venta retira sus boletas; borrar solo boleta conserva importe/cupo de compra. Sin SQL nuevo ni publicacion.
 
 - Limites por evento (2026-11-29, desarrollo): crear/editar evento -> Limites de compra de este evento. Maximo por compra y activas por usuario, reservas/regalos/transferencias/pagos tardios validados en servidor. SQL 019, purchase-limits.ts/tsx; guia docs/EVENT_PURCHASE_LIMITS.md. Solo staging migrado con respaldo; produccion sin cambios.
+
+- Ventas netas estimadas (2026-11-30, desarrollo): primera tarjeta en /admin y /admin/reports y CSV de resumen; wompi-fees.ts/analytics.ts/analytics.tsx/globals.css. Tarifa estandar 2,65 % + 700 + IVA19 % por transaccion exitosa, sin alterar pagos. Guia docs/NET_SALES_WOMPI.md. No publicado, sin SQL nuevo.

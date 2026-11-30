@@ -30,6 +30,8 @@ test("gráficos vacíos no inventan ventas y saldos negativos e incidencias se d
       ...baseline.summary,
       gross_cop: 0,
       net_cop: -50000,
+      estimated_net_sales_cop: -50000,
+      estimated_wompi_fees_cop: 0,
       sold_tickets: 0,
       approved_cop: 0,
       population: 0,
@@ -52,6 +54,21 @@ test("gráficos vacíos no inventan ventas y saldos negativos e incidencias se d
       exact: true,
     }),
   ).toContainText("Sin datos para representar");
+  const firstMetric = page.locator(".analytics-metric").nth(0);
+  await expect(firstMetric.locator(".metric-top")).toHaveText("Ventas netas");
+  await expect(firstMetric).toHaveClass(/tone-bad/);
+  await expect(firstMetric).toContainText("Estimado");
+  await expect(
+    page.locator(".analytics-metric").nth(1).locator(".metric-top"),
+  ).toHaveText("Ventas brutas");
+  await page
+    .getByText("Cómo calculamos las ventas netas", { exact: true })
+    .click();
+  await expect(
+    page.getByText("El cargo fijo se aplica por transacción, no por boleta.", {
+      exact: false,
+    }),
+  ).toBeVisible();
   const net = page.locator(".analytics-metric").filter({
     has: page.getByText("Ventas menos devoluciones", { exact: true }),
   });

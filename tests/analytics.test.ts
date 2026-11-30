@@ -449,3 +449,96 @@ describe("Cálculos históricos, filtros y audiencia sin inferencias", () => {
     ).toContain("'=cmd");
   });
 });
+
+describe("ventas netas despues de comision Wompi estimada", () => {
+  it("descuenta solo Wompi aprobado de ventas confirmadas, conservando efectivo y otros medios", () => {
+    const d = fixture();
+    d.payments = d.payments.map((p) => ({
+      ...p,
+      provider: p.method === "checkout" ? "wompi" : "manual",
+    }));
+    const r = buildAnalytics(d);
+    expect(r.summary).toMatchObject({
+      gross_cop: 80000,
+      net_cop: 65000,
+      estimated_wompi_fees_cop: 1779,
+      estimated_net_sales_cop: 63221,
+      wompi_sales_transactions: 1,
+    });
+  });
+  it("excluye pruebas y pagos pendientes/fallidos, no cobra por boleta ni inventa saldo bancario", () => {
+    const d = fixture();
+    d.payments = d.payments.map((p) => ({
+      ...p,
+      provider: "wompi",
+      status: p.order_id === "a" ? "approved" : "declined",
+    }));
+    d.orders.find((o) => o.id === "a")!.is_test = true;
+    const r = buildAnalytics(d);
+    expect(r.summary).toMatchObject({
+      gross_cop: 50000,
+      estimated_wompi_fees_cop: 0,
+      estimated_net_sales_cop: 50000,
+      wompi_sales_transactions: 0,
+    });
+  });
+  it("respeta evento y periodo de ventas: fecha de cobro no cambia cohorte de la comision", () => {
+    const d = fixture();
+    d.payments[0] = {
+      ...d.payments[0],
+      provider: "wompi",
+      verified_at: "2025-12-31T23:00:00Z",
+    };
+    const a = buildAnalytics(d, {
+      event_ids: [e1],
+      from: "2026-01-02",
+      to: "2026-01-02",
+    });
+    expect(a.summary).toMatchObject({
+      estimated_wompi_fees_cop: 1779,
+      estimated_net_sales_cop: 13221,
+    });
+    expect(
+      buildAnalytics(d, { event_ids: [e2] }).summary.estimated_wompi_fees_cop,
+    ).toBe(0);
+    expect(
+      buildAnalytics(d, { from: "2030-01-01" }).summary.estimated_net_sales_cop,
+    ).toBe(0);
+  });
+  it("puede mostrar neto negativo despues de devolucion sin revertir comision original", () => {
+    const d = fixture();
+    d.payments[0] = { ...d.payments[0], provider: "wompi" };
+    d.refunds = [{ order_id: "a", amount_cop: 30000, status: "completed" }];
+    expect(
+      buildAnalytics(d, { event_ids: [e1] }).summary.estimated_net_sales_cop,
+    ).toBe(-1779);
+  });
+  it("consulta real incluye provider: compra de tres entradas aplica un cargo fijo y reintento no duplica", async () => {
+    const t = await one(
+      db,
+      "SELECT id FROM ticket_types WHERE event_id=$1 AND name='General'",
+      [e1],
+    );
+    const o = await execute(db, USERS[4], {
+      action: "reserve",
+      event_id: e1,
+      items: [{ ticket_type_id: t.id, quantity: 3 }],
+      buyer_name: "QA",
+      buyer_email: USERS[4].email,
+      admission_age_confirmed: true,
+      idempotency_key: randomUUID(),
+    });
+    for (let n = 0; n < 2; n++)
+      await execute(db, USERS[4], {
+        action: "demo_payment",
+        order_id: o.order_id,
+      });
+    const r = await analytics(db, USERS[0], { event_ids: [e1] });
+    expect(r.summary).toMatchObject({
+      gross_cop: 135000,
+      estimated_wompi_fees_cop: 5090,
+      estimated_net_sales_cop: 129910,
+      wompi_sales_transactions: 1,
+    });
+  });
+});
