@@ -32,3 +32,7 @@ Pruebas unitarias `tests/wallet-history.test.ts`: usadas/anuladas/finalizados/ca
 Ejecución privada aislada: copiar src a `.local/quick-sale-app` (sin .env) y ejecutar `npx playwright test --config .local/playwright-web-regression.config.ts wallet.spec.ts accounts-transfers.spec.ts`; PGlite separado en puerto3100. Capturas temporales `test-results/wallet-history-390.png` y `wallet-history-1440.png`. Resultados exactos en PROGRESS.md. Sin nuevo ensayo físico ni operaciones de producción.
 
 Estado: desarrollo local, pendiente de publicación explícita. No cambian boletas ni datos comprados al organizar su visualización.
+
+## Publicado — 2026-11-30
+
+El propietario autorizó publicar todo lo pendiente. Historial integrado y publicado en d67c7c0bd038b3e446b5d753c3cb2e4a62056177, pasecentral.app/account/tickets. CI del commit exacto: 241 unitarias y 46 E2E aprobados; revisión visual a 390/1440 px y prueba del historial en la batería completa. Smoke remoto confirma el cliente actualizado, sin sesión real de comprador ni datos de prueba productivos. Registro completo: docs/RELEASE_2026-11-30_ALL_PENDING.md. Sin migración o cambios en boletas/pagos.

@@ -84,3 +84,9 @@ Hardware QZ/impresora y EDA51 no probado en esta auditoría. El endpoint firma u
 - [Next.js: headers](https://nextjs.org/docs/pages/api-reference/config/next-config-js/headers); antes de editar se leyeron las guías instaladas `node_modules/next/dist/docs/01-app/01-getting-started/15-route-handlers.md` y `03-api-reference/05-config/01-next-config-js/headers.md`.
 - [Aviso minimatch GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), identificado por npm audit.
 - API QZ contrastada con el código/documentación del paquete fijado `node_modules/qz-tray/qz-tray.js`; compatible con el envío actual de `src/lib/printer.ts`. No se ejecutaron capacidades de archivos o red de QZ.
+
+## Estado posterior: seguridad publicada y base productiva verificada
+
+El propietario autorizó publicar seguridad y luego todo lo pendiente. Versión integrada d67c7c0bd038b3e446b5d753c3cb2e4a62056177 publicada en pasecentral.app con Vercel success; CSP observada en el dominio real y smoke 20/20. CI del commit exacto: 241 unitarias y 46 E2E aprobados, lint/tipos/build. Los fallos del checkout antiguo descritos arriba son históricos; no representan la validación de esta versión integrada.
+
+También se obtuvo acceso de solo lectura a la base real mediante configuración privada ya existente: 39 tablas con RLS, 12 columnas sensibles sin SELECT de navegador, sin grants de escritura de tabla a navegador, tres buckets privados y migraciones 001–019. No se cambiaron filas, políticas o secretos. No equivale a verificar configuración de Supabase Auth, CAPTCHA, MFA ni firewall. Detalle operativo, SHA, respaldo del checkout y evidencias: docs/RELEASE_2026-11-30_ALL_PENDING.md.

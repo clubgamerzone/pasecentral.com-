@@ -55,6 +55,8 @@ import { OwnerMaintenance } from "./owner-maintenance";
 import { Preprints } from "./preprints";
 import { landingPage } from "@/lib/landing-page";
 import { purchaseReturn } from "@/lib/purchase-return";
+import { Brand } from "./brand";
+import { SiteFooter } from "./site-footer";
 export type State = Awaited<ReturnType<typeof state>>;
 type Context = {
   data: State;
@@ -373,7 +375,7 @@ export function App() {
           className="brand"
           style={{ color: "var(--green)", justifyContent: "center" }}
         >
-          <Ticket /> pase central
+          <Brand />
         </div>
         <p>{error || "Preparando tu espacio…"}</p>
         {error && (
@@ -503,13 +505,8 @@ export function App() {
     >
       <div className="shell">
         <aside className="sidebar">
-          <Link href="/events" className="brand">
-            <span className="brand-icon">
-              <Ticket size={22} />
-            </span>
-            <div>
-              pase central<small>VIVE EL MOMENTO</small>
-            </div>
+          <Link href="/events" className="brand" aria-label="Pase Central · inicio">
+            <Brand />
           </Link>
           {operational.length > 0 && (
             <>
@@ -684,6 +681,7 @@ export function App() {
           <main className="content" key={path}>
             {screen}
           </main>
+          <SiteFooter />
         </div>
       </div>
       {toast && (

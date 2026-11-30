@@ -32,3 +32,17 @@ Evidencia privada local: `.local/worktrees/full-production/.local/full-release-e
 ### Ensayo de navegador local de la versión completa
 
 Primera batería: 45/46 recorridos aprobados. La consulta de una boleta de regalo falló por espera de la vista durante recompilaciones de Next/webpack; en la traza, aceptación y petición autorizada del documento respondieron 200. Repetido ese recorrido completo en un servidor de pruebas nuevo, con la misma versión: 1/1 aprobado, incluyendo aceptación, consulta y transferencia de vuelta. No se debilitó la prueba ni la autorización y no fue necesario cambiar la lógica de negocio. Invitación, compra, permisos/CSRF, caja/acceso, mantenimiento, límites e historial pasan. La comprobación remota completa del commit es la validación final antes de promover main.
+
+## Publicación verificada — 2026-11-30
+
+Publicado en https://pasecentral.app el commit d67c7c0bd038b3e446b5d753c3cb2e4a62056177, árbol 514f898d6cb9f602e97e74af48fd770b437d1695. Vercel de producción success: https://vercel.com/jds-projects-5cb9c772/pasecentral-demo/5Fq1PqK9W8BWfQ81385WukP2uB6C (diferente del preview de la rama). Main remoto y checkout principal actualizados a ese SHA.
+
+CI completo del mismo commit, antes de promover: run 46478289320, job 142058326918, success; 241/241 unitarias y 46/46 E2E, lint, tipos y build. Se validó la versión integrada conservando los arreglos/pruebas recientes de main; los fallos del checkout antiguo no se trasladan al resultado de esta versión. La ejecución automática adicional de main 46479503849, job 142062673060, seguía en curso al registrar esta nota; no se afirma concluida.
+
+Smoke público posterior: 20/20 comprobaciones. Evento y login cargan; environment=production, demo=false; no datos privados en estado anónimo; cinco APIs privadas responden 401 y no-store; Auth rechaza origen ajeno 403/no-store; CSP nueva activa; bundle incluye Historial de entradas; sin errores JavaScript. No se inició sesión real ni se hicieron compras, envíos, migraciones o escrituras de negocio. UI autenticada/historial/transferencias cubiertos por E2E del commit exacto; hardware no probado.
+
+RLS/buckets/migraciones de producción se comprobaron READ ONLY según esta guía. CAPTCHA, límites directos de Supabase Auth, MFA y firewall de Vercel siguen pendientes de verificación/configuración, sin inventar activación. Android se conserva como fuente DEV, sin APK productiva; Bre-B sigue investigación.
+
+Evidencia privada: .local/full-production-release.json y .local/full-production-release-smoke.json; script .local/smoke-full-production-release.mjs. El checkout original se preservó sin cambios posteriores antes de actualizarlo: snapshot 47a85fb3d253191bdb1ef7a07802f8acff23c9ce y stash con mensaje Preserved original source already published in d67c7c0. No aplicar ese stash sobre main: contiene las fuentes anteriores ya integradas, no trabajo pendiente de publicación. Archivos .env y datos .local quedaron intactos.
+
+Estas notas posteriores al despliegue se guardan localmente para continuidad sin disparar otra publicación solo documental; todo el código pendiente y la documentación preparada de la entrega sí se incluyeron en el commit publicado.

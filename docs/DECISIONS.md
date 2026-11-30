@@ -285,3 +285,15 @@ Solicitud expresa del propietario: auditar fuerza bruta, API y protección de da
 ## 2026-11-30 — Publicar todo el trabajo pendiente con main actualizado
 
 El propietario amplía explícitamente la autorización de publicación a todo lo pendiente. Se guarda un snapshot del árbol original y se fusiona con main vigente, preservando arreglos de producción y pruebas posteriores. El resultado publica seguridad e historial de boletas, y guarda fuentes Android DEV/documentación; no activa una APK de producción ni una integración Bre-B. No hay nuevas migraciones, proveedores ni cambios de datos de negocio. Estado/evidencia: docs/RELEASE_2026-11-30_ALL_PENDING.md; las notas históricas de solo local permanecen como cronología y este estado posterior prevalece.
+
+## 2026-11-30 — Explorar símbolo propio antes de cerrar nueva identidad
+
+El propietario pide reemplazar identidad genérica y el globo de pestaña. Se preparan tres direcciones vectoriales comparables con la paleta vigente y simulación de favicon. Se recomienda Portal como dirección inicial, sin dar por elegida o aprobada la marca. Los entregables usan trazados portables, sin añadir librerías ni servicios. Diagnóstico, propuestas, fuente tipográfica y siguiente integración: docs/BRAND_EXPLORATION_2026-11-30.md. No cambia la aplicación publicada.
+
+## 2026-11-30 — Elección de marca B / Pulso
+
+El propietario prefiere B sobre la recomendación inicial de A. El wordmark debe escribirse Pase Central, con P y C mayúsculas; se conserva el símbolo angular y la paleta bosque/lima. Preparadas versiones SVG y vista revisada, sin dar por autorizada una publicación de nueva marca. Guía y archivos: docs/BRAND_EXPLORATION_2026-11-30.md.
+
+## 2026-11-30 — Publicar Pulso y explicar empresa, producto y operación
+
+El propietario autoriza publicar B/Pulso con Pase Central, P y C mayúsculas, y una sección institucional extensa. Se añade /quienes-somos, pie compartido, iconos reales y wordmark con fuente local. ClubGamerZone es la empresa detrás del producto; los organizadores conservan la responsabilidad operativa de sus actividades. Datos corporativos contrastados con el sitio oficial actual; sin cifras/certificaciones/garantías inventadas. Parqueaderos se explican como casos a evaluar para pases/accesos, sin prometer cobro por tiempo o control de placas ya implementado. Se reemplazan fallbacks públicos de desarrollo en condiciones/privacidad por información operativa y contacto, preservando textos de entorno configurados y sin afirmar política definitiva o aprobación legal. Mapa, fuentes y QA: docs/BRANDING_ABOUT_2026-11-30.md. Sin migraciones, pagos o mensajes reales.
