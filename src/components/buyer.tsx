@@ -176,43 +176,48 @@ export function EventPurchase({ slug }: { slug: string }) {
               No hay entradas con precio vigente para este canal.
             </p>
           )}
-          {prices.map(({ t, p }) => (
-            <div className="buy-line" key={t.id}>
-              <div>
-                <b>{t.name}</b>
-                <p>
-                  {p
-                    ? `${p.name} · ${money(p.price_cop)}`
-                    : "Sin precio vigente"}
-                </p>
+          {prices.map(({ t, p }) => {
+            const quantity = saleQuantities[t.id] ?? 0;
+            const maximum = Math.max(
+              0,
+              Math.min(20, allowance - (selectedQuantity - quantity)),
+            );
+            const selectionValid = quantity <= maximum;
+            return (
+              <div className="buy-line" key={t.id}>
+                <div>
+                  <b>{t.name}</b>
+                  <p>
+                    {p
+                      ? `${p.name} · ${money(p.price_cop)}`
+                      : "Sin precio vigente"}
+                  </p>
+                </div>
+                <select
+                  aria-label={`Cantidad ${t.name}`}
+                  disabled={!p}
+                  value={selectionValid ? quantity : ""}
+                  onChange={(e) =>
+                    setQuantities({
+                      ...quantities,
+                      [t.id]: Number(e.target.value),
+                    })
+                  }
+                >
+                  {!selectionValid && (
+                    <option value="" disabled>
+                      Ajusta la cantidad
+                    </option>
+                  )}
+                  {Array.from({ length: maximum + 1 }, (_, n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                aria-label={`Cantidad ${t.name}`}
-                disabled={!p}
-                value={quantities[t.id] ?? 0}
-                onChange={(e) =>
-                  setQuantities({
-                    ...quantities,
-                    [t.id]: Number(e.target.value),
-                  })
-                }
-              >
-                {Array.from({ length: 21 }, (_, n) => (
-                  <option
-                    key={n}
-                    value={n}
-                    disabled={
-                      n > 0 &&
-                      selectedQuantity - (saleQuantities[t.id] ?? 0) + n >
-                        allowance
-                    }
-                  >
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
+            );
+          })}
           <div className="summary-line total">
             <span>Total</span>
             <span>{money(total)}</span>

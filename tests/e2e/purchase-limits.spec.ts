@@ -112,10 +112,20 @@ test("gestor configura limites por evento; comprador ve cupo personal y no puede
   ).toBeVisible();
   const general = page.getByLabel("Cantidad General", { exact: true }),
     vip = page.getByLabel("Cantidad VIP", { exact: true });
-  expect(await general.locator('option[value="6"]').isDisabled()).toBe(true);
+  await expect(general.locator("option")).toHaveText([
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+  ]);
   await general.selectOption("3");
-  expect(await vip.locator('option[value="3"]').isDisabled()).toBe(true);
+  await expect(vip.locator("option")).toHaveText(["0", "1", "2"]);
   await vip.selectOption("2");
+  await general.selectOption("1");
+  await expect(vip.locator("option")).toHaveText(["0", "1", "2", "3", "4"]);
+  await general.selectOption("3");
   const order = await page.request.post("/api/commands", {
     headers,
     data: {
@@ -139,7 +149,7 @@ test("gestor configura limites por evento; comprador ve cupo personal y no puede
       { exact: false },
     ),
   ).toBeVisible();
-  expect(await general.locator('option[value="1"]').isDisabled()).toBe(true);
+  await expect(general.locator("option")).toHaveText(["0"]);
   const blocked = await page.request.post("/api/commands", {
     headers,
     data: {
@@ -170,4 +180,41 @@ test("gestor configura limites por evento; comprador ve cupo personal y no puede
     path: "test-results/purchase-limits-buyer-mobile.png",
     fullPage: true,
   });
+  await login(page, "Administración demo");
+  const current = (
+    await (await page.request.get("/api/state")).json()
+  ).events.find((e: { id: string }) => e.id === event);
+  const ten = await page.request.post("/api/commands", {
+    headers,
+    data: {
+      ...current,
+      action: "update_event",
+      event_id: event,
+      max_tickets_per_order: 10,
+      max_active_tickets_per_user: null,
+    },
+  });
+  expect(ten.ok()).toBe(true);
+  await login(page, "Comprador demo");
+  await page.goto(`/events/${slug}`);
+  await expect(general.locator("option")).toHaveText(
+    Array.from({ length: 11 }, (_, n) => String(n)),
+  );
+  await page.goto(
+    `/events/${slug}?selection=${types.find((t: { name: string }) => t.name === "General").id}:20`,
+  );
+  await expect(general).toHaveValue("");
+  await expect(general.locator("option")).toHaveText([
+    "Ajusta la cantidad",
+    ...Array.from({ length: 11 }, (_, n) => String(n)),
+  ]);
+  await expect(
+    page.getByText(
+      "Reduce la cantidad seleccionada para cumplir los límites de este evento.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await general.selectOption("10");
+  await expect(general).toHaveValue("10");
+  await expect(general.locator('option[value="11"]')).toHaveCount(0);
 });
