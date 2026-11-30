@@ -34,9 +34,26 @@ beforeEach(() => {
   }));
   vi.stubEnv("APP_MODE", "production");
   vi.stubEnv("APP_URL", base);
+  vi.stubEnv("SESSION_SECRET", "fictional-auth-throttle-test-secret");
+  vi.stubEnv("PASE_CONFIG_PROFILE", "default");
 });
 afterEach(() => vi.unstubAllEnvs());
 describe("recuperación de cuenta", () => {
+  it("bloquea solicitudes antes de contactar al proveedor cuando se agota el cliente", async () => {
+    databaseQuery.mockResolvedValue({ rows: [{ requests: 61 }] });
+    const response = await POST(
+      request({
+        action: "login",
+        email: "fictional@example.test",
+        password: "fictional-password-123",
+      }),
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("60");
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+    expect(auth.signUp).not.toHaveBeenCalled();
+    expect(auth.setSession).not.toHaveBeenCalled();
+  });
   it("no afirma crear una cuenta ni revela si el correo ya existe", async () => {
     const body = {
       action: "signup",

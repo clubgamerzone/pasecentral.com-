@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireActor } from "@/lib/auth";
 import { database } from "@/lib/db";
 import { permit, one, audit, fail, rateLimit } from "@/lib/service";
-import { originCheck, errorResponse } from "@/lib/http";
+import { originCheck, errorResponse, formBody } from "@/lib/http";
 import {
   normalizeEventImage,
   saveEventImage,
@@ -21,10 +21,7 @@ export async function POST(
       eventId = z.uuid().parse((await params).eventId);
     await permit(db, a, eventId, "manage");
     await rateLimit(db, `event-image:${a.id}`, 20);
-    const length = Number(req.headers.get("content-length"));
-    if (!length || length > 4 * 1024 * 1024 + 65536)
-      fail("Cada imagen debe pesar como máximo 4 MB", 413);
-    const file = (await req.formData()).get("image");
+    const file = (await formBody(req, 4 * 1024 * 1024 + 65536)).get("image");
     if (!(file instanceof File)) fail("Selecciona una imagen");
     const bytes = await normalizeEventImage(
       Buffer.from(await file.arrayBuffer()),

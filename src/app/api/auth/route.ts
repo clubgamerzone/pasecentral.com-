@@ -8,6 +8,7 @@ import { database } from "@/lib/db";
 import { pendingInvitation } from "@/lib/invitations";
 import { fail, rateLimit } from "@/lib/service";
 import { purchaseReturn } from "@/lib/purchase-return";
+import { throttleAuthClient, throttleAuthAccount } from "@/lib/auth-throttle";
 import {
   registration,
   TERMS_VERSION,
@@ -38,6 +39,8 @@ const schema = z.object({
 export async function POST(req: Request) {
   try {
     originCheck(req);
+    // Count malformed and failed authentication attempts before contacting Auth.
+    if (!demoMode()) await throttleAuthClient(await database(), req);
     const b = schema.parse(await jsonBody(req));
     if (b.action === "logout") {
       (await cookies()).delete("pc-demo");
@@ -93,7 +96,7 @@ export async function POST(req: Request) {
       });
     }
     if (!b.email) fail("Falta el correo");
-    await rateLimit(await database(), `auth:${b.email}`, 10);
+    await throttleAuthAccount(await database(), b.email);
     const s = await supabase();
     if (b.action === "forgot") {
       const { error } = await s.auth.resetPasswordForEmail(b.email, {

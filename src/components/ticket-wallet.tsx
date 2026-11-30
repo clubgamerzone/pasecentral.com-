@@ -1,10 +1,15 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Building2, Plus, Save, CalendarDays, Users, Mail } from "lucide-react";
 import { useApp, Heading, Field, Badge, when, Empty } from "./app";
 import { Orders } from "./operations";
 import { TicketCarousel } from "./ticket-carousel";
+import {
+  partitionWalletTickets,
+  walletEvent,
+  walletHistoryReason,
+} from "@/lib/wallet-history";
 export function DeleteAccount() {
   const { data, notify, refresh, navigate } = useApp();
   const [open, setOpen] = useState(false),
@@ -92,14 +97,23 @@ export function TicketWallet() {
   const [selected, setSelected] = useState<string[]>([]),
     [sending, setSending] = useState(false),
     [ages, setAges] = useState<Record<string, boolean>>({});
-  const owned = data.tickets
-    .filter((t) => t.owner_user_id === data.actor?.id)
-    .sort(
-      (a, b) =>
-        Number(b.status === "valid" && !b.transfer_pending) -
-          Number(a.status === "valid" && !a.transfer_pending) ||
-        new Date(b.issued_at).getTime() - new Date(a.issued_at).getTime(),
-    );
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const timer = window.setInterval(update, 30000);
+    window.addEventListener("focus", update);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, []);
+  const owned = data.tickets.filter((t) => t.owner_user_id === data.actor?.id);
+  const { upcoming, history } = partitionWalletTickets(owned, data.events, now);
+  const transferable = selected.filter((id) =>
+    upcoming.some(
+      (t) => t.id === id && t.status === "valid" && !t.transfer_pending,
+    ),
+  );
   return (
     <>
       <Heading
@@ -113,17 +127,77 @@ export function TicketWallet() {
           <h2>Hola, {data.actor?.name.split(" ")[0]}. Tu lugar te espera.</h2>
           <p>
             {
-              owned.filter((t) => t.status === "valid" && !t.transfer_pending)
-                .length
+              upcoming.filter(
+                (t) => t.status === "valid" && !t.transfer_pending,
+              ).length
             }{" "}
-            entradas vigentes a tu nombre
+            entradas para tus próximos eventos
           </p>
         </div>
         <Link className="btn" href="/events">
           Explorar eventos
         </Link>
       </div>
-      <TicketCarousel tickets={owned} />
+      <TicketCarousel
+        key={upcoming.map((t) => t.id).join(",")}
+        tickets={upcoming}
+      />
+      <section
+        className="panel wallet-history"
+        aria-label="Historial de entradas"
+      >
+        <div className="wallet-history-heading">
+          <div>
+            <h2>Historial de entradas</h2>
+            <p className="helper">
+              Tus entradas utilizadas, anuladas y de eventos pasados. Las más
+              recientes aparecen primero.
+            </p>
+          </div>
+          <span className="badge gray">{history.length} entradas</span>
+        </div>
+        {history.length === 0 ? (
+          <Empty>
+            Aquí encontrarás tus entradas anteriores después de usarlas o de que
+            termine el evento.
+          </Empty>
+        ) : (
+          <div className="wallet-history-list">
+            {history.map((t) => {
+              const event = walletEvent(t, data.events);
+              return (
+                <article className="wallet-history-card" key={t.id}>
+                  <div>
+                    <span
+                      className={`badge ${t.status === "cancelled" || event.status === "cancelled" ? "bad" : "gray"}`}
+                    >
+                      {walletHistoryReason(t, data.events, now)}
+                    </span>
+                    <h3>{event.title ?? "Evento"}</h3>
+                    <p>
+                      {event.starts_at
+                        ? when(event.starts_at)
+                        : "Fecha no disponible"}
+                      {event.venue_name ? ` · ${event.venue_name}` : ""}
+                    </p>
+                    <p>
+                      {t.type_name} · {t.visible_number}
+                    </p>
+                    {t.used_at && (
+                      <p className="helper">
+                        Ingreso registrado: {when(t.used_at)}
+                      </p>
+                    )}
+                  </div>
+                  <Link className="btn" href={`/tickets/${t.order_id}?mine=1`}>
+                    Consultar entrada
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
       {data.transfers.length > 0 && (
         <section className="panel" style={{ marginTop: 24 }}>
           <h2>Regalos y transferencias</h2>
@@ -214,16 +288,16 @@ export function TicketWallet() {
         </section>
       )}
       <section className="panel" style={{ marginTop: 22 }}>
-        <h2>Tus entradas individuales</h2>
+        <h2>Transferir entradas</h2>
         <p>
           Solo se transfieren entradas vigentes y sin usar. Mientras esperan
           aceptación no permiten ingresar. El destinatario debe tener una cuenta
           existente y confirmar su correo; tiene 7 días para aceptar.
         </p>
-        {owned.length === 0 ? (
-          <Empty>Aún no tienes entradas a tu nombre.</Empty>
+        {upcoming.length === 0 ? (
+          <Empty>No tienes entradas próximas para transferir.</Empty>
         ) : (
-          owned.map((t) => (
+          upcoming.map((t) => (
             <div className="summary-line" key={t.id}>
               <label>
                 <input
@@ -261,10 +335,10 @@ export function TicketWallet() {
         )}
         <button
           className="btn"
-          disabled={!selected.length || busy}
+          disabled={!transferable.length || busy}
           onClick={() => setSending(true)}
         >
-          Transferir entradas seleccionadas ({selected.length})
+          Transferir entradas seleccionadas ({transferable.length})
         </button>
         {sending && (
           <form
@@ -274,7 +348,7 @@ export function TicketWallet() {
               const r = await run(
                 {
                   action: "transfer_create",
-                  ticket_ids: selected,
+                  ticket_ids: transferable,
                   recipient_email: values.recipient_email,
                 },
                 "Transferencia enviada. El destinatario debe aceptarla.",
@@ -304,7 +378,10 @@ export function TicketWallet() {
               >
                 Volver
               </button>
-              <button className="btn primary" disabled={busy}>
+              <button
+                className="btn primary"
+                disabled={busy || !transferable.length}
+              >
                 Enviar transferencia para aceptar
               </button>
             </div>

@@ -2749,6 +2749,62 @@ textarea {
 }
 
 @media screen {
+  .wallet-history {
+    margin-top: 24px;
+  }
+  .wallet-history-heading {
+    display: flex;
+    gap: 16px;
+    align-items: start;
+    justify-content: space-between;
+  }
+  .wallet-history-heading .badge {
+    flex-shrink: 0;
+  }
+  .wallet-history-list {
+    display: grid;
+    gap: 14px;
+    margin-top: 20px;
+  }
+  .wallet-history-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    background: #f8faf9;
+  }
+  .wallet-history-card > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .wallet-history-card h3 {
+    margin: 12px 0 8px;
+  }
+  .wallet-history-card p {
+    margin: 5px 0;
+  }
+  .wallet-history-card .btn {
+    flex-shrink: 0;
+  }
+}
+@media screen and (max-width: 600px) {
+  .wallet-history-heading,
+  .wallet-history-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wallet-history-heading > .badge {
+    align-self: start;
+  }
+  .wallet-history-card .btn {
+    width: 100%;
+  }
+}
+
+@media screen {
   .printer-connection {
     display: flex;
     align-items: center;

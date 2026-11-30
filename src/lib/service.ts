@@ -15,6 +15,7 @@ export class AppError extends Error {
   constructor(
     message: string,
     public status = 400,
+    public retryAfter?: number,
   ) {
     super(message);
   }
@@ -1601,13 +1602,22 @@ export async function ticketDocument(
     };
   });
 }
-export async function rateLimit(db: DB, key: string, limit = 60) {
+export async function rateLimit(
+  db: DB,
+  key: string,
+  limit = 60,
+  windowSeconds = 60,
+) {
   const r = await one(
     db,
-    `INSERT INTO rate_limits(key) VALUES($1) ON CONFLICT(key) DO UPDATE SET requests=CASE WHEN rate_limits.window_start<now()-interval '1 minute' THEN 1 ELSE rate_limits.requests+1 END,window_start=CASE WHEN rate_limits.window_start<now()-interval '1 minute' THEN now() ELSE rate_limits.window_start END RETURNING requests`,
-    [key],
+    `INSERT INTO rate_limits(key) VALUES($1) ON CONFLICT(key) DO UPDATE SET requests=CASE WHEN rate_limits.window_start<now()-($2 * interval '1 second') THEN 1 ELSE rate_limits.requests+1 END,window_start=CASE WHEN rate_limits.window_start<now()-($2 * interval '1 second') THEN now() ELSE rate_limits.window_start END RETURNING requests`,
+    [key, windowSeconds],
   );
   if (r.requests > limit)
-    fail("Demasiadas solicitudes. Espera un minuto.", 429);
+    throw new AppError(
+      "Demasiadas solicitudes. Espera antes de intentarlo nuevamente.",
+      429,
+      windowSeconds,
+    );
 }
 export const newId = () => randomUUID();

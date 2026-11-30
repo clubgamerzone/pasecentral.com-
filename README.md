@@ -12,6 +12,8 @@ Email está configurado con Resend y el scheduler de la base nueva; Auth usa pla
 
 ## Probar ahora en Windows
 
+Terminal nativa de ensayo EDA51/Android8.1: código y compilación en `android/terminal/`; instalación, capacidades verificadas y pendientes en [docs/ANDROID_TERMINAL.md](docs/ANDROID_TERMINAL.md). Es una APK DEV para el servidor LAN; no una aplicación comercial publicada. La activación web ahora se encuentra dentro de Taquilla: [docs/PREPRINT_QUICK_SALE.md](docs/PREPRINT_QUICK_SALE.md).
+
 Requisitos: Node.js **22.14 o superior**, npm y Git. No necesitas Docker ni credenciales para la demo.
 
 ```powershell

@@ -96,9 +96,9 @@ export function TicketCarousel({ tickets }: { tickets: Row[] }) {
     <section className="wallet-gallery" aria-label="Mis boletas en carrusel">
       <div className="wallet-gallery-heading">
         <div>
-          <h2>Tus boletas</h2>
+          <h2>Próximos eventos</h2>
           <p className="helper">
-            Desliza para recorrerlas. Cada QR admite un solo ingreso.
+            Primero los eventos más cercanos. Desliza para ver tus entradas.
           </p>
         </div>
         <div className="buttons">

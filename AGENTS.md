@@ -827,6 +827,12 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
 
 - Producción publicada (2026-11-26): https://pasecentral.app, profile live activo con base nueva; Vercel success c767578, callbacks y aliases/WWW verificados. Worker producción activo, staging pausado, sin filas de prueba trasladadas. Estado, ensayos y límites actuales: docs/PRODUCTION_DOMAIN_2026-11-26.md.
 
+- Lector de preimpresas integrado en Taquilla y una solicitud por lectura (2026-11-26): operations.tsx, Preprints salesOnly, preprint-quick-sale.tsx, run(refreshAfter=false) y metadatos de activación en preprints.ts. Input limpio también en rechazo, foco y reintento idempotente interno. Guía docs/PREPRINT_QUICK_SALE.md; regresión147reglas/31recorridos y límites en docs/PROGRESS.md. Solo local.
+- Impresión bloqueada para usadas/anuladas (2026-11-26): gestión de orden/boletas y print_request/print_batch_request con estado bajo bloqueo, sin trabajos parciales. Apertura caja idempotente sin cambiar fondo. Guía docs/TICKET_SELECTION.md, pruebas service.test.ts/preprints.spec.ts.
+- APK nativa EDA51 DEV (2026-11-26): android/terminal/, compilación e instalación en docs/ANDROID_TERMINAL.md. v0.1.0 instalada/acceso observado; corrección0.1.1 compilada y actualización ADB bloqueada por revisión. Propietario priorizó web y pausó APK; no tratar pendientes como verificados ni publicar APK DEV.
+
+- Wallet personal de comprador (2026-11-27): landing-page.ts/app.tsx, ticket-wallet.tsx/ticket-carousel.tsx y globals.css; comprador inicia en /account/tickets, personal conserva puesto y tiene Ver mis tiquetes para entradas propias. Preview individual y PDF ?mine=1 aplican ownerOnly en servidor; no heredan permisos administrativos. QR grande, carrusel y caché limitada en memoria. Guía docs/BUYER_WALLET.md y resultados exactos en docs/PROGRESS.md. Solo desarrollo, sin publicación.
+
 - Impresión directa por puesto (2026-11-28): printer-connection.tsx, printer.ts, firma y muestra autenticadas en /api/printing; guía de instalación/renovación/QA en docs/PRINT_STATION_SETUP.md. QZ y secretos Production autorizados por propietario; confirmar papel real independientemente de envío.
 
 - Vistas previas sociales de eventos (2026-11-28): generateMetadata en catchall /events y /eventos, src/lib/event-sharing.ts y GET /api/events/[eventId]/social-image; portada actual/fallback, OG/Twitter en servidor, solo publicado. Guía docs/EVENT_SOCIAL_PREVIEWS.md. Solo local hasta autorización.
@@ -846,3 +852,7 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
 - Limites por evento (2026-11-29, desarrollo): crear/editar evento -> Limites de compra de este evento. Maximo por compra y activas por usuario, reservas/regalos/transferencias/pagos tardios validados en servidor. SQL 019, purchase-limits.ts/tsx; guia docs/EVENT_PURCHASE_LIMITS.md. Solo staging migrado con respaldo; produccion sin cambios.
 
 - Ventas netas estimadas (2026-11-30, desarrollo): primera tarjeta en /admin y /admin/reports y CSV de resumen; wompi-fees.ts/analytics.ts/analytics.tsx/globals.css. Tarifa estandar 2,65 % + 700 + IVA19 % por transaccion exitosa, sin alterar pagos. Guia docs/NET_SALES_WOMPI.md. No publicado, sin SQL nuevo.
+
+- Auditoría de seguridad (2026-11-30, local): auth-throttle.ts + API Auth (límites persistentes por cliente/cuenta con HMAC, 1/15 min), http.ts (lectura acotada JSON/multipart), state.ts (correo verificado para transferencias recibidas), firma QZ restringida y lockfile corregido. Catálogos/RLS cloud de solo lectura: scripts/audit-security-readonly.ts; alcance, reproducción y pendientes Auth/firewall/producción: docs/SECURITY_AUDIT_2026-11-30.md. Sin publicación ni cambios cloud.
+
+- Publicación completa autorizada (2026-11-30): seguridad + historial de entradas + fuentes/documentación pendientes integrados sobre main vigente, preservando funciones ya publicadas. Guía y evidencia vigente: docs/RELEASE_2026-11-30_ALL_PENDING.md. Historial accesible en /account/tickets. Android conservado como fuente DEV, sin distribución APK. Bre-B sigue investigación. No hay SQL nuevo respecto de main.

@@ -217,3 +217,81 @@ test("personal mantiene su puesto, ve acceso a sus tiquetes y no hereda permisos
     await expect(page).toHaveURL(new RegExp(`${path}$`));
   }
 });
+
+test("separa historial sin QR y ordena los próximos por cercanía, incluso sin catálogo", async ({
+  page,
+}) => {
+  await login(page, "Comprador demo");
+  const order = await purchase(page, 5);
+  const state = await (await page.request.get("/api/state")).json();
+  const tickets = state.tickets.filter(
+    (t: { order_id: string }) => t.order_id === order.order_id,
+  );
+  expect(tickets).toHaveLength(5);
+  const date = (days: number) =>
+    new Date(Date.now() + days * 86400000).toISOString();
+  // UI fixture only: no database dates/statuses or access permissions are changed.
+  const entries = tickets.map((ticket: Record<string, unknown>, i: number) => ({
+    ...ticket,
+    event_id: `history-fixture-${i}`,
+    event_title: [
+      "Evento lejano",
+      "Evento cercano",
+      "Entrada ya usada",
+      "Evento anterior",
+      "Evento cancelado",
+    ][i],
+    event_starts_at: date([3, 1, 1, -5, 2][i]),
+    event_ends_at: null,
+    event_admission_ends_at: null,
+    event_status: i === 4 ? "cancelled" : "published",
+    status: i === 2 ? "used" : "valid",
+    used_at: i === 2 ? new Date().toISOString() : null,
+  }));
+  const previews: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/tickets") && request.method() === "POST") {
+      const body = request.postDataJSON();
+      if (body.preview_ticket_id) previews.push(body.preview_ticket_id);
+    }
+  });
+  await page.route("**/api/state", (route) =>
+    route.fulfill({ json: { ...state, tickets: entries, events: [] } }),
+  );
+  await page.goto("/account/tickets");
+  await expect(page.locator(".wallet-ticket-card h3")).toHaveText([
+    "Evento cercano",
+    "Evento lejano",
+  ]);
+  const history = page.getByRole("region", {
+    name: "Historial de entradas",
+    exact: true,
+  });
+  await expect(history.locator(".wallet-history-card")).toHaveCount(3);
+  await expect(history).toContainText("Entrada utilizada");
+  await expect(history).toContainText("Evento pasado");
+  await expect(history).toContainText("Evento cancelado");
+  await expect(history.locator("img")).toHaveCount(0);
+  await expect(
+    history.getByRole("link", { name: "Consultar entrada", exact: true }),
+  ).toHaveCount(3);
+  await expect(
+    page.getByRole("img", { name: /Boleta con QR/ }).first(),
+  ).toBeVisible();
+  for (const ticket of entries.slice(2))
+    expect(previews).not.toContain(ticket.id);
+  await expect(
+    page.getByRole("checkbox", { name: /Seleccionar PC-/ }),
+  ).toHaveCount(2);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).toBe(true);
+    await history.screenshot({
+      path: `test-results/wallet-history-${width}.png`,
+    });
+  }
+});
