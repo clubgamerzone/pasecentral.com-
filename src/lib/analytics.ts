@@ -489,7 +489,7 @@ export async function analytics(db: DB, a: Actor, input: unknown = {}) {
     ]);
     const managed = (
       await tx.query(
-        "SELECT e.id,e.title,e.starts_at,e.capacity,e.status,(SELECT count(*)::int FROM preprinted_tickets p WHERE p.event_id=e.id AND p.status='stock') AS preprinted_reserved FROM events e WHERE app_private.can_event(e.id,'manage') ORDER BY e.starts_at",
+        "SELECT e.id,e.title,e.starts_at,e.capacity,e.status,(SELECT count(*)::int FROM preprinted_tickets p WHERE p.event_id=e.id AND p.status='stock') AS preprinted_reserved FROM events e WHERE app_private.can_event(e.id,'analytics') ORDER BY e.starts_at",
       )
     ).rows;
     if (

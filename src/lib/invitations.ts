@@ -1,7 +1,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { DB, Tx, Row } from "./db";
-import { admin, audit, fail, one, permit, type Actor } from "./service";
+import {
+  admin,
+  audit,
+  compatibleStaffRole,
+  fail,
+  one,
+  permit,
+  type Actor,
+} from "./service";
 import type { Command } from "./validation";
 import { token, hash, encrypt, decrypt } from "./crypto";
 import { appUrl, demoMode, required } from "./config";
@@ -32,6 +40,7 @@ const labels: Record<string, string> = {
   organizer: "Organizador",
   box_office: "Cajero / taquilla",
   access_staff: "Acceso",
+  data_viewer: "Visual de datos",
 };
 function emailPayload(
   name: string,
@@ -92,6 +101,8 @@ export async function invitationCommand(
       ).allowed
     )
       fail("La invitación ya no está autorizada", 403);
+    if (i.role !== "platform_admin")
+      for (const e of events) await compatibleStaffRole(tx, a.id, e.id, i.role);
     if (i.role === "platform_admin")
       await tx.query(
         "INSERT INTO platform_admins(user_id) VALUES($1) ON CONFLICT DO NOTHING",

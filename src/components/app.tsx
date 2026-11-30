@@ -30,6 +30,8 @@ import {
   ArrowRight,
   ShieldCheck,
   Search,
+  Menu,
+  X,
 } from "lucide-react";
 import type { state } from "@/lib/state";
 import type { Row } from "@/lib/db";
@@ -221,6 +223,9 @@ export function App() {
     [toast, setToast] = useState<{ message: string; error: boolean } | null>(
       null,
     );
+  const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const mobileMenuOpen = mobileMenuPath === path;
   const refreshVersion = useRef(0);
   const previousPath = useRef(path);
   const refresh = useCallback(async (signal?: AbortSignal) => {
@@ -386,28 +391,40 @@ export function App() {
       </div>
     );
   const manage = data.permissions.manage.length > 0 || data.permissions.admin;
+  const viewerOnly = data.permissions.viewer_only;
+  const overview = manage || data.permissions.analytics.length > 0;
   const personalTickets = data.tickets.filter(
     (t) => t.owner_user_id === data.actor?.id,
   ).length;
   const operationalUser =
-    manage ||
+    overview ||
     data.permissions.sell.length > 0 ||
     data.permissions.access.length > 0;
   const menu = [
-    { href: "/events", label: "Explorar eventos", icon: CalendarDays },
+    ...(!viewerOnly
+      ? [{ href: "/events", label: "Explorar eventos", icon: CalendarDays }]
+      : []),
     ...(data.actor
       ? [
           { href: "/account/profile", label: "Mi perfil", icon: Users },
-          { href: "/account/tickets", label: "Mis entradas", icon: Ticket },
+          ...(!viewerOnly
+            ? [
+                {
+                  href: "/account/tickets",
+                  label: "Mis entradas",
+                  icon: Ticket,
+                },
+              ]
+            : []),
         ]
       : []),
   ];
   const operational = [
+    ...(overview
+      ? [{ href: "/admin", label: "Vista general", icon: LayoutDashboard }]
+      : []),
     ...(manage
-      ? [
-          { href: "/admin", label: "Vista general", icon: LayoutDashboard },
-          { href: "/admin/events", label: "Mis eventos", icon: CalendarDays },
-        ]
+      ? [{ href: "/admin/events", label: "Mis eventos", icon: CalendarDays }]
       : []),
     ...(data.permissions.sell.length
       ? [
@@ -431,7 +448,19 @@ export function App() {
       : []),
   ];
   let screen: React.ReactNode;
-  if (path === "/login") screen = <Login />;
+  if (
+    viewerOnly &&
+    ![
+      "/admin",
+      "/account/profile",
+      "/invite",
+      "/login",
+      "/forgot-password",
+      "/reset-password",
+    ].includes(path)
+  )
+    screen = <ViewerRedirect permissions={data.permissions} />;
+  else if (path === "/login") screen = <Login />;
   else if (path === "/forgot-password") screen = <Recovery />;
   else if (path === "/reset-password") screen = <Recovery reset />;
   else if (path.startsWith("/tickets/"))
@@ -463,7 +492,7 @@ export function App() {
     screen = <Orders customer orderId={path.split("/")[3]} />;
   else if (path === "/admin/maintenance" && data.owner_maintenance)
     screen = <OwnerMaintenance />;
-  else if (path === "/admin" && manage) screen = <Dashboard />;
+  else if (path === "/admin" && overview) screen = <Dashboard />;
   else if (path === "/admin/events" && manage) screen = <Catalog admin />;
   else if (path.startsWith("/admin/events/") && manage)
     screen = (
@@ -504,134 +533,176 @@ export function App() {
       }}
     >
       <div className="shell">
-        <aside className="sidebar">
-          <Link href="/events" className="brand" aria-label="Pase Central · inicio">
+        <aside
+          className="sidebar"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && mobileMenuOpen) {
+              setMobileMenuPath(null);
+              menuButton.current?.focus();
+            }
+          }}
+        >
+          <Link
+            href={viewerOnly ? landingPage(data.permissions) : "/events"}
+            className="brand"
+            aria-label="Pase Central · inicio"
+          >
             <Brand />
           </Link>
-          {operational.length > 0 && (
-            <>
-              <div className="nav-label">Tu espacio de trabajo</div>
-              <nav className="nav">
-                {operational.map((m) => (
-                  <Link
-                    key={m.href}
-                    href={m.href}
-                    className={
-                      path === m.href ||
-                      (m.href === "/admin/events" &&
-                        path.startsWith("/admin/events/"))
-                        ? "active"
-                        : ""
-                    }
-                  >
-                    <m.icon />
-                    {m.label}
-                  </Link>
-                ))}
-              </nav>
-            </>
-          )}
-          {data.owner_maintenance && (
-            <nav className="nav">
-              <Link
-                href="/admin/maintenance"
-                className={path === "/admin/maintenance" ? "active" : ""}
-              >
-                <ShieldCheck />
-                Mantenimiento
-              </Link>
-            </nav>
-          )}
-          <div className="nav-label">Descubre y disfruta</div>
-          {data.organizations.length > 0 && (
-            <nav className="nav">
-              <Link
-                href="/admin/payments"
-                className={path === "/admin/payments" ? "active" : ""}
-              >
-                <Users />
-                Pagos por organización
-              </Link>
-            </nav>
-          )}
-          {data.permissions.admin && (
-            <nav className="nav">
-              <Link
-                href="/admin/organizations"
-                className={path === "/admin/organizations" ? "active" : ""}
-              >
-                <Users />
-                Organizaciones
-              </Link>
-            </nav>
-          )}
-          <nav className="nav">
-            {menu.map((m) => (
-              <Link
-                key={m.href}
-                href={m.href}
-                className={path === m.href ? "active" : ""}
-              >
-                <m.icon />
-                {m.label}
-              </Link>
-            ))}
-            {!data.actor && (
-              <Link href="/login" className={path === "/login" ? "active" : ""}>
-                <ShieldCheck />
-                Iniciar sesión
-              </Link>
-            )}
-          </nav>
-          <div className="nav-foot">
-            {data.actor ? (
+          <button
+            ref={menuButton}
+            type="button"
+            className="mobile-menu-toggle"
+            aria-controls="app-navigation"
+            aria-expanded={mobileMenuOpen}
+            aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"}
+            onClick={() => setMobileMenuPath(mobileMenuOpen ? null : path)}
+          >
+            {mobileMenuOpen ? <X /> : <Menu />}
+            <span>Menú</span>
+          </button>
+          <div
+            id="app-navigation"
+            className={`sidebar-navigation${mobileMenuOpen ? " is-open" : ""}`}
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest("a"))
+                setMobileMenuPath(null);
+            }}
+          >
+            {operational.length > 0 && (
               <>
-                <div className="user">
-                  {data.profile?.avatar_url ? (
-                    <img
-                      className="avatar"
-                      src={data.profile.avatar_url}
-                      alt="Tu foto de perfil"
-                      style={{ objectFit: "cover" }}
-                    />
-                  ) : (
-                    <div className="avatar">
-                      {data.actor.name.slice(0, 2).toUpperCase()}
-                    </div>
-                  )}
-                  <div>
-                    {data.actor.name}
-                    <small>
-                      {manage ? "Administración" : "Sesión verificada"}
-                    </small>
-                  </div>
-                </div>
-                <button
-                  onClick={logout}
-                  className="btn small"
-                  style={{
-                    marginTop: 16,
-                    background: "transparent",
-                    color: "#b2c7ba",
-                    borderColor: "#456052",
-                  }}
-                >
-                  <LogOut />
-                  Cerrar sesión
-                </button>
+                <div className="nav-label">Tu espacio de trabajo</div>
+                <nav className="nav">
+                  {operational.map((m) => (
+                    <Link
+                      key={m.href}
+                      href={m.href}
+                      className={
+                        path === m.href ||
+                        (m.href === "/admin/events" &&
+                          path.startsWith("/admin/events/"))
+                          ? "active"
+                          : ""
+                      }
+                    >
+                      <m.icon />
+                      {m.label}
+                    </Link>
+                  ))}
+                </nav>
               </>
-            ) : (
-              <p>
-                Tu próxima gran noche
-                <br />
-                empieza aquí.
-              </p>
             )}
+            {data.owner_maintenance && (
+              <nav className="nav">
+                <Link
+                  href="/admin/maintenance"
+                  className={path === "/admin/maintenance" ? "active" : ""}
+                >
+                  <ShieldCheck />
+                  Mantenimiento
+                </Link>
+              </nav>
+            )}
+            <div className="nav-label">
+              {viewerOnly ? "Tu cuenta" : "Descubre y disfruta"}
+            </div>
+            {data.organizations.length > 0 && (
+              <nav className="nav">
+                <Link
+                  href="/admin/payments"
+                  className={path === "/admin/payments" ? "active" : ""}
+                >
+                  <Users />
+                  Pagos por organización
+                </Link>
+              </nav>
+            )}
+            {data.permissions.admin && (
+              <nav className="nav">
+                <Link
+                  href="/admin/organizations"
+                  className={path === "/admin/organizations" ? "active" : ""}
+                >
+                  <Users />
+                  Organizaciones
+                </Link>
+              </nav>
+            )}
+            <nav className="nav">
+              {menu.map((m) => (
+                <Link
+                  key={m.href}
+                  href={m.href}
+                  className={path === m.href ? "active" : ""}
+                >
+                  <m.icon />
+                  {m.label}
+                </Link>
+              ))}
+              {!data.actor && (
+                <Link
+                  href="/login"
+                  className={path === "/login" ? "active" : ""}
+                >
+                  <ShieldCheck />
+                  Iniciar sesión
+                </Link>
+              )}
+            </nav>
+            <div className="nav-foot">
+              {data.actor ? (
+                <>
+                  <div className="user">
+                    {data.profile?.avatar_url ? (
+                      <img
+                        className="avatar"
+                        src={data.profile.avatar_url}
+                        alt="Tu foto de perfil"
+                        style={{ objectFit: "cover" }}
+                      />
+                    ) : (
+                      <div className="avatar">
+                        {data.actor.name.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <div>
+                      {data.actor.name}
+                      <small>
+                        {viewerOnly
+                          ? "Visual de datos · Solo lectura"
+                          : manage
+                            ? "Administración"
+                            : "Sesión verificada"}
+                      </small>
+                    </div>
+                  </div>
+                  <button
+                    onClick={logout}
+                    className="btn small"
+                    style={{
+                      marginTop: 16,
+                      background: "transparent",
+                      color: "#b2c7ba",
+                      borderColor: "#456052",
+                    }}
+                  >
+                    <LogOut />
+                    Cerrar sesión
+                  </button>
+                </>
+              ) : (
+                <p>
+                  Tu próxima gran noche
+                  <br />
+                  empieza aquí.
+                </p>
+              )}
+            </div>
           </div>
         </aside>
         <div className="workspace">
           <header
-            className={`topbar${data.actor && operationalUser && personalTickets > 0 ? " has-personal-tickets" : ""}`}
+            className={`topbar${data.actor && operationalUser && personalTickets > 0 && !viewerOnly ? " has-personal-tickets" : ""}`}
           >
             <span className="crumb">
               Tu espacio{" "}
@@ -652,15 +723,18 @@ export function App() {
               </b>
             </span>
             <div className="top-right">
-              {data.actor && operationalUser && personalTickets > 0 && (
-                <Link
-                  className="btn small personal-ticket-link"
-                  href="/account/tickets"
-                >
-                  <Ticket size={16} />
-                  Ver mis tiquetes <span>({personalTickets})</span>
-                </Link>
-              )}
+              {data.actor &&
+                operationalUser &&
+                personalTickets > 0 &&
+                !viewerOnly && (
+                  <Link
+                    className="btn small personal-ticket-link"
+                    href="/account/tickets"
+                  >
+                    <Ticket size={16} />
+                    Ver mis tiquetes <span>({personalTickets})</span>
+                  </Link>
+                )}
               {data.environment !== "production" && (
                 <>
                   <span className="demo-pill">
@@ -737,9 +811,11 @@ function Login() {
         navigate("/invite");
       else
         navigate(
-          purchaseReturn(
-            new URLSearchParams(window.location.search).get("next"),
-          ) ?? landingPage(current.permissions),
+          current.permissions.viewer_only
+            ? landingPage(current.permissions)
+            : (purchaseReturn(
+                new URLSearchParams(window.location.search).get("next"),
+              ) ?? landingPage(current.permissions)),
         );
     } catch (e) {
       notify((e as Error).message, true);
@@ -1114,9 +1190,36 @@ export function Catalog({ admin = false }: { admin?: boolean }) {
     </div>
   );
 }
+function ViewerRedirect({
+  permissions,
+}: {
+  permissions: State["permissions"];
+}) {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(landingPage(permissions));
+  }, [router, permissions]);
+  return (
+    <p role="status">Abriendo la vista general de tus eventos asignados…</p>
+  );
+}
 export function Dashboard() {
   const { data } = useApp();
-  const [filters, setFilters] = useState({ ...initialAnalyticsFilters });
+  const readOnly = data.permissions.viewer_only;
+  const canManage =
+    data.permissions.admin || data.permissions.manage.length > 0;
+  const [filters, setFilters] = useState(() => {
+    const requested =
+      new URLSearchParams(window.location.search).get("event") ?? "";
+    return {
+      ...initialAnalyticsFilters,
+      event: data.permissions.analytics.includes(requested)
+        ? requested
+        : readOnly
+          ? (data.permissions.analytics[0] ?? "")
+          : "",
+    };
+  });
   const managedOrders = data.orders.filter((o) =>
     data.permissions.manage.includes(o.event_id),
   );
@@ -1127,13 +1230,24 @@ export function Dashboard() {
   return (
     <>
       <Heading
-        title="Tus eventos, de un vistazo"
-        subtitle="Ventas, público y resultados de tus eventos."
+        title={
+          readOnly
+            ? (data.events.find((e) => e.id === filters.event)?.title ??
+              "Tus eventos, de un vistazo")
+            : "Tus eventos, de un vistazo"
+        }
+        subtitle={
+          readOnly
+            ? "Visual de datos · Solo lectura. Ventas, entradas y resultados de tus eventos asignados."
+            : "Ventas, público y resultados de tus eventos."
+        }
         action={
-          <Link className="btn primary" href="/admin/events/new">
-            <Plus />
-            Crear evento
-          </Link>
+          canManage && (
+            <Link className="btn primary" href="/admin/events/new">
+              <Plus />
+              Crear evento
+            </Link>
+          )
         }
       />
       {failedEmails > 0 && (
@@ -1143,19 +1257,21 @@ export function Dashboard() {
         </div>
       )}
       <AnalyticsPanel filters={filters} onChange={setFilters} />
-      <section className="panel" style={{ marginTop: 22 }}>
-        <div className="panel-head">
-          <h2>Últimas órdenes de tus eventos</h2>
-          <Link href="/admin/events">Administrar eventos</Link>
-        </div>
-        <p className="helper">
-          Lista reciente de todos tus eventos administrados, independiente de
-          los filtros del análisis.
-        </p>
-        <OrderTable
-          orders={managedOrders.filter((o) => !o.is_test).slice(0, 6)}
-        />
-      </section>
+      {canManage && (
+        <section className="panel" style={{ marginTop: 22 }}>
+          <div className="panel-head">
+            <h2>Últimas órdenes de tus eventos</h2>
+            <Link href="/admin/events">Administrar eventos</Link>
+          </div>
+          <p className="helper">
+            Lista reciente de todos tus eventos administrados, independiente de
+            los filtros del análisis.
+          </p>
+          <OrderTable
+            orders={managedOrders.filter((o) => !o.is_test).slice(0, 6)}
+          />
+        </section>
+      )}
     </>
   );
 }

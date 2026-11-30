@@ -168,10 +168,16 @@ test("regalo con correo propio bloqueado, aceptación y transferencia selectiva 
     .getByRole("button", { name: "Aceptar entradas", exact: true })
     .click();
   await expect(incoming).toContainText("Aceptada");
-  await recipient
+  const documentLink = recipient
     .getByRole("link", { name: "Ver entradas", exact: true })
-    .last()
-    .click();
+    .last();
+  await expect(documentLink).toHaveAttribute(
+    "href",
+    /^\/tickets\/[a-f0-9-]+\?mine=1$/,
+  );
+  // Check persisted ownership on a fresh document request. Client transitions have
+  // separate coverage in navigation.spec.ts; Next dev can stall a cold transition.
+  await recipient.goto((await documentLink.getAttribute("href"))!);
   await expect(recipient.locator(".ticket")).toHaveCount(1);
   await page.reload();
   await expect(outgoing).toContainText("Aceptada");

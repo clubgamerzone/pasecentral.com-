@@ -147,6 +147,22 @@ function AnalyticsTable({
     </section>
   );
 }
+function AnalysisFilters({
+  compact,
+  children,
+}: {
+  compact: boolean;
+  children: React.ReactNode;
+}) {
+  return compact ? (
+    <details className="viewer-analysis-filters">
+      <summary>Filtrar por evento, fechas y audiencia</summary>
+      {children}
+    </details>
+  ) : (
+    children
+  );
+}
 function DemographicBars({
   title,
   rows,
@@ -212,7 +228,7 @@ export function AnalyticsPanel({
     return () => controller.abort();
   }, [query, key]);
   const managed = data.events.filter((e) =>
-    data.permissions.manage.includes(e.id),
+    data.permissions.analytics.includes(e.id),
   );
   const eventYear = (e: Row) =>
     new Date(e.starts_at).toLocaleDateString("sv-SE", {
@@ -344,103 +360,109 @@ export function AnalyticsPanel({
             Actualizar análisis
           </button>
         </div>
-        <div className="form-grid" style={{ marginTop: 20 }}>
-          <label className="field">
-            <span>Año del evento</span>
-            <select
-              aria-label="Año del evento"
-              value={filters.year}
-              onChange={(ev) => update("year", ev.target.value)}
-            >
-              <option value="">Todos los años</option>
-              {years.map((year) => (
-                <option key={year} value={year}>
-                  {year}
+        <AnalysisFilters compact={data.permissions.viewer_only}>
+          <div className="form-grid" style={{ marginTop: 20 }}>
+            <label className="field">
+              <span>Año del evento</span>
+              <select
+                aria-label="Año del evento"
+                value={filters.year}
+                onChange={(ev) => update("year", ev.target.value)}
+              >
+                <option value="">Todos los años</option>
+                {years.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Evento para análisis</span>
+              <select
+                aria-label="Evento para análisis"
+                value={filters.event}
+                onChange={(ev) => update("event", ev.target.value)}
+              >
+                <option value="">
+                  {data.permissions.viewer_only
+                    ? "Todos mis eventos asignados"
+                    : "Todos los eventos"}
                 </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Evento para análisis</span>
-            <select
-              aria-label="Evento para análisis"
-              value={filters.event}
-              onChange={(ev) => update("event", ev.target.value)}
-            >
-              <option value="">Todos los eventos</option>
-              {options.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Comparar con otro evento</span>
-            <select
-              aria-label="Comparar con otro evento"
-              disabled={!filters.event}
-              value={filters.compare}
-              onChange={(ev) => update("compare", ev.target.value)}
-            >
-              <option value="">Sin comparación adicional</option>
-              {options
-                .filter((e) => e.id !== filters.event)
-                .map((e) => (
+                {options.map((e) => (
                   <option key={e.id} value={e.id}>
                     {e.title}
                   </option>
                 ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Ventas desde</span>
-            <input
-              type="date"
-              value={filters.from}
-              onChange={(ev) => update("from", ev.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Ventas hasta</span>
-            <input
-              type="date"
-              value={filters.to}
-              onChange={(ev) => update("to", ev.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Audiencia que se analiza</span>
-            <select
-              aria-label="Audiencia que se analiza"
-              value={filters.audience}
-              onChange={(ev) => update("audience", ev.target.value)}
+              </select>
+            </label>
+            <label className="field">
+              <span>Comparar con otro evento</span>
+              <select
+                aria-label="Comparar con otro evento"
+                disabled={!filters.event}
+                value={filters.compare}
+                onChange={(ev) => update("compare", ev.target.value)}
+              >
+                <option value="">Sin comparación adicional</option>
+                {options
+                  .filter((e) => e.id !== filters.event)
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.title}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Ventas desde</span>
+              <input
+                type="date"
+                value={filters.from}
+                onChange={(ev) => update("from", ev.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Ventas hasta</span>
+              <input
+                type="date"
+                value={filters.to}
+                onChange={(ev) => update("to", ev.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Audiencia que se analiza</span>
+              <select
+                aria-label="Audiencia que se analiza"
+                value={filters.audience}
+                onChange={(ev) => update("audience", ev.target.value)}
+              >
+                <option value="active">Entradas vigentes</option>
+                <option value="used">Personas con ingreso registrado</option>
+              </select>
+            </label>
+          </div>
+          <div className="buttons" style={{ marginTop: 16 }}>
+            <button
+              className="btn"
+              onClick={() => onChange({ ...initialAnalyticsFilters })}
             >
-              <option value="active">Entradas vigentes</option>
-              <option value="used">Personas con ingreso registrado</option>
-            </select>
-          </label>
-        </div>
-        <div className="buttons" style={{ marginTop: 16 }}>
-          <button
-            className="btn"
-            onClick={() => onChange({ ...initialAnalyticsFilters })}
-          >
-            Restablecer filtros
-          </button>
-          <a
-            className="btn"
-            href={`/api/analytics?${query}&format=csv&report=summary`}
-          >
-            Descargar resumen CSV
-          </a>
-        </div>
-        <p className="helper" style={{ marginTop: 16 }}>
-          Año según la fecha del evento. Ventas según su confirmación, en hora
-          de Colombia. Los cupos muestran disponibilidad actual. Devoluciones
-          corresponden a las órdenes de venta incluidas; no es utilidad ni
-          conciliación bancaria.
-        </p>
+              Restablecer filtros
+            </button>
+            <a
+              className="btn"
+              href={`/api/analytics?${query}&format=csv&report=summary`}
+            >
+              Descargar resumen CSV
+            </a>
+          </div>
+          <p className="helper" style={{ marginTop: 16 }}>
+            Año según la fecha del evento. Ventas según su confirmación, en hora
+            de Colombia. Los cupos muestran disponibilidad actual. Devoluciones
+            corresponden a las órdenes de venta incluidas; no es utilidad ni
+            conciliación bancaria.
+          </p>
+        </AnalysisFilters>
       </section>
       {!loaded ? (
         <p role="status">Cargando análisis del servidor…</p>

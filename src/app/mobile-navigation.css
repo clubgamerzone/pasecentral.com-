@@ -1,0 +1,109 @@
+.sidebar-navigation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.mobile-menu-toggle {
+  display: none;
+}
+.viewer-analysis-filters {
+  margin-top: 18px;
+}
+.viewer-analysis-filters summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+@media screen and (max-width: 700px) {
+  .sidebar {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+    padding: 12px 16px;
+  }
+  .sidebar .brand {
+    min-width: 0;
+  }
+  .mobile-menu-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid #78968c;
+    border-radius: 9px;
+    background: transparent;
+    color: #d9f386;
+    font: inherit;
+    cursor: pointer;
+  }
+  .mobile-menu-toggle svg {
+    width: 21px;
+    height: 21px;
+  }
+  .mobile-menu-toggle:focus-visible {
+    outline: 2px solid #d9f386;
+    outline-offset: 3px;
+  }
+  .sidebar-navigation {
+    display: none;
+    flex-basis: 100%;
+  }
+  .sidebar-navigation.is-open {
+    display: flex;
+    padding-top: 8px;
+  }
+  .sidebar-navigation .nav {
+    flex-direction: column;
+    overflow: visible;
+    margin-top: 0;
+    gap: 4px;
+  }
+  .sidebar-navigation .nav a {
+    padding: 12px;
+    min-height: 44px;
+    font-size: 14px;
+    white-space: normal;
+  }
+  .sidebar-navigation .nav a svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+  }
+  .sidebar-navigation .nav-label {
+    display: block;
+    margin: 16px 12px 10px;
+  }
+  .sidebar-navigation .nav-foot {
+    display: block;
+    margin-top: 16px;
+    padding-top: 16px;
+  }
+  .sidebar-navigation .user {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .topbar {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 16px;
+  }
+}
+@media print {
+  .mobile-menu-toggle {
+    display: none !important;
+  }
+}
+@media screen and (max-width: 360px) {
+  .mobile-menu-toggle span {
+    display: none;
+  }
+  .sidebar .pc-brand-name {
+    font-size: 20px;
+  }
+}

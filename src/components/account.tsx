@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { useApp, Heading, Field } from "./app";
 import { formValues } from "./operations";
 import { genders, ageBands } from "@/lib/demographics";
+import { landingPage } from "@/lib/landing-page";
 import { DeleteAccount } from "./ticket-wallet";
 const invitationRoles: Record<string, string> = {
   platform_admin: "Administrador global",
   organizer: "Administrador de evento",
   box_office: "Cajero / taquilla",
   access_staff: "Acceso / lector QR",
+  data_viewer: "Visual de datos",
 };
 export function MyProfile() {
   const { data, run, busy, refresh, notify } = useApp();
@@ -231,15 +233,17 @@ export function MyProfile() {
         ) : (
           <>
             <p>
-              Cuenta de comprador. Tus permisos operativos se muestran por
-              evento.
+              {data.permissions.viewer_only
+                ? "Visual de datos · Solo lectura. Puedes consultar la vista general de los eventos asignados y editar tu perfil."
+                : "Cuenta de comprador. Tus permisos operativos se muestran por evento."}
             </p>
             {data.events
               .filter(
                 (e) =>
                   data.permissions.manage.includes(e.id) ||
                   data.permissions.sell.includes(e.id) ||
-                  data.permissions.access.includes(e.id),
+                  data.permissions.access.includes(e.id) ||
+                  data.permissions.analytics.includes(e.id),
               )
               .map((e) => (
                 <p key={e.id}>
@@ -248,6 +252,9 @@ export function MyProfile() {
                     data.permissions.manage.includes(e.id) && "Organización",
                     data.permissions.sell.includes(e.id) && "Taquilla",
                     data.permissions.access.includes(e.id) && "Acceso",
+                    data.permissions.analytics.includes(e.id) &&
+                      !data.permissions.manage.includes(e.id) &&
+                      "Visual de datos (solo lectura)",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -333,7 +340,12 @@ export function AcceptInvitation() {
                 if (r) {
                   sessionStorage.removeItem("pc-invitation");
                   setCredential("");
-                  navigate("/account/profile");
+                  const current = await refresh();
+                  navigate(
+                    current.permissions.viewer_only
+                      ? landingPage(current.permissions)
+                      : "/account/profile",
+                  );
                 }
               }}
             >
@@ -383,12 +395,18 @@ export function InviteTeam({ eventId }: { eventId?: string }) {
     [events, setEvents] = useState<string[]>(eventId ? [eventId] : []),
     [includeAccess, setIncludeAccess] = useState(false);
   if (!data.permissions.admin && !data.permissions.manage.length) return null;
-  const scoped = ["organizer", "box_office", "access_staff"].includes(role);
+  const scoped = [
+    "organizer",
+    "box_office",
+    "access_staff",
+    "data_viewer",
+  ].includes(role);
   const names: Record<string, string> = {
     platform_admin: "Administrador global",
     organizer: "Organizador por evento",
     box_office: "Cajero / taquilla",
     access_staff: "Acceso",
+    data_viewer: "Visual de datos",
   };
   return (
     <section className="panel" style={{ marginBottom: 24 }}>

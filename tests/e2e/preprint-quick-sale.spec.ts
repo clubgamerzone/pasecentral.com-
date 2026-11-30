@@ -21,7 +21,14 @@ async function setup(page: Page, cashOpen = true) {
         profile: null,
         pending_invitation: null,
         invitations: [],
-        permissions: { admin: false, manage: [], sell: [eventId], access: [] },
+        permissions: {
+          admin: false,
+          manage: [],
+          sell: [eventId],
+          access: [],
+          analytics: [],
+          viewer_only: false,
+        },
         events: [
           {
             id: eventId,

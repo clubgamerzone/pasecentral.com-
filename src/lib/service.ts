@@ -42,7 +42,7 @@ export async function can(
   tx: Tx,
   a: Actor,
   eventId: string,
-  permission: "manage" | "sell" | "access" | "view",
+  permission: "manage" | "sell" | "access" | "view" | "analytics",
 ) {
   if (await admin(tx, a)) return true;
   const e = await one(tx, "SELECT organization_id FROM events WHERE id=$1", [
@@ -58,13 +58,15 @@ export async function can(
   )
     return true;
   const roles =
-    permission === "manage"
-      ? ["organizer"]
-      : permission === "sell"
-        ? ["box_office", "organizer"]
-        : permission === "access"
-          ? ["access_staff", "organizer"]
-          : ["box_office", "access_staff", "organizer"];
+    permission === "analytics"
+      ? ["organizer", "data_viewer"]
+      : permission === "manage"
+        ? ["organizer"]
+        : permission === "sell"
+          ? ["box_office", "organizer"]
+          : permission === "access"
+            ? ["access_staff", "organizer"]
+            : ["box_office", "access_staff", "organizer"];
   return (
     (
       await tx.query(
@@ -74,11 +76,44 @@ export async function can(
     ).rows.length > 0
   );
 }
+// Separate from view: view also permits ticket lookup/documents for operational staff.
+export async function dataViewerOnly(tx: Tx, a: Actor) {
+  return (
+    await one(
+      tx,
+      `SELECT
+    EXISTS(SELECT 1 FROM event_staff WHERE user_id=$1 AND active AND role='data_viewer')
+    AND NOT EXISTS(SELECT 1 FROM event_staff WHERE user_id=$1 AND active AND role<>'data_viewer')
+    AND NOT EXISTS(SELECT 1 FROM platform_admins WHERE user_id=$1)
+    AND NOT EXISTS(SELECT 1 FROM organization_members WHERE user_id=$1) AS allowed`,
+      [a.id],
+    )
+  ).allowed as boolean;
+}
+export async function compatibleStaffRole(
+  tx: Tx,
+  userId: string,
+  eventId: string,
+  role: string,
+) {
+  if (
+    (
+      await tx.query(
+        "SELECT 1 FROM event_staff WHERE user_id=$1 AND event_id=$2 AND active AND ((role='data_viewer') <> ($3='data_viewer')) LIMIT 1",
+        [userId, eventId, role],
+      )
+    ).rows.length
+  )
+    fail(
+      "Visual de datos no se combina con permisos de trabajo en el mismo evento. Usa Editar permisos para cambiar el rol.",
+      409,
+    );
+}
 export async function permit(
   tx: Tx,
   a: Actor,
   eventId: string,
-  p: "manage" | "sell" | "access" | "view",
+  p: "manage" | "sell" | "access" | "view" | "analytics",
 ) {
   if (!(await can(tx, a, eventId, p)))
     fail("No tienes permiso para esta operación", 403);
@@ -708,6 +743,16 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
     );
     if (actorProfile.deleted_at) fail("Esta cuenta fue eliminada", 401);
     if (actorProfile.suspended_at) fail("Esta cuenta está suspendida", 401);
+    if (
+      !["profile_update", "invite_accept", "invite_accept_pending"].includes(
+        c.action,
+      ) &&
+      (await dataViewerOnly(tx, a))
+    )
+      fail(
+        "Visual de datos solo permite consultar indicadores y editar tu perfil",
+        403,
+      );
     switch (c.action) {
       case "order_test_classification": {
         if (!(await admin(tx, a)))
@@ -1123,6 +1168,8 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
           c.event_id,
         ]);
         await permit(tx, a, c.event_id, "manage");
+        if (c.active)
+          await compatibleStaffRole(tx, c.user_id, c.event_id, c.role);
         await tx.query(
           "INSERT INTO event_staff(event_id,user_id,role,active) VALUES($1,$2,$3,$4) ON CONFLICT(event_id,user_id,role) DO UPDATE SET active=excluded.active",
           [c.event_id, c.user_id, c.role, c.active],

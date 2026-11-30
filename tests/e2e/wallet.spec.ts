@@ -52,6 +52,8 @@ test("comprador entra a sus boletas, desliza en móvil y abre solo su vista pers
     manage: [],
     sell: [],
     access: [],
+    analytics: [],
+    viewer_only: false,
   });
   expect(effective.organizations).toEqual([]);
   expect((await page.request.get("/api/reports?kind=sales")).status()).toBe(

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import "./brand-about.css";
+import "./mobile-navigation.css";
 import { BrowserMenuGuard } from "@/components/browser-menu-guard";
 const brandFont = localFont({
   src: "../../assets/fonts/NotoSans-Bold.ttf",

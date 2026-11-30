@@ -6,6 +6,7 @@ const roles = {
   organizer: "Administrador de evento",
   box_office: "Cajero / taquilla",
   access_staff: "Acceso / lector QR",
+  data_viewer: "Visual de datos",
 };
 export function TeamEditor({ eventId }: { eventId?: string }) {
   const { data, run, busy } = useApp();
@@ -54,7 +55,9 @@ export function TeamEditor({ eventId }: { eventId?: string }) {
       <h2>Usuarios y permisos</h2>
       <p className="helper" style={{ margin: "12px 0" }}>
         Edita los permisos de cada persona en tus eventos. Caja y acceso son
-        independientes. Retirar un permiso no elimina su cuenta ni sus ventas.
+        independientes. Visual de datos permite únicamente consultar la vista
+        general y el perfil. Retirar un permiso no elimina su cuenta ni sus
+        ventas.
       </p>
       <div className="team-user-list">
         {people.map((person) => (
@@ -180,7 +183,14 @@ export function TeamEditor({ eventId }: { eventId?: string }) {
                         setAssignments({
                           ...assignments,
                           [e.id]: event.target.checked
-                            ? [...(assignments[e.id] ?? []), role]
+                            ? role === "data_viewer"
+                              ? [role]
+                              : [
+                                  ...(assignments[e.id] ?? []).filter(
+                                    (r) => r !== "data_viewer",
+                                  ),
+                                  role,
+                                ]
                             : (assignments[e.id] ?? []).filter(
                                 (r) => r !== role,
                               ),

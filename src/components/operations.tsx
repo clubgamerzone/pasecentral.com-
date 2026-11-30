@@ -588,6 +588,7 @@ export function UserManagement({ eventId }: { eventId?: string }) {
                 <option value="box_office">Taquilla</option>
                 <option value="access_staff">Acceso</option>
                 <option value="organizer">Organizador del evento</option>
+                <option value="data_viewer">Visual de datos</option>
               </select>
             </Field>
           </div>
@@ -615,11 +616,13 @@ export function UserManagement({ eventId }: { eventId?: string }) {
                   <tr key={`${s.user_id}-${s.role}`}>
                     <td>{data.people.find((p) => p.id === s.user_id)?.name}</td>
                     <td>
-                      {s.role === "organizer"
-                        ? "Organizador"
-                        : s.role === "box_office"
-                          ? "Taquilla"
-                          : "Acceso"}
+                      {s.role === "data_viewer"
+                        ? "Visual de datos"
+                        : s.role === "organizer"
+                          ? "Organizador"
+                          : s.role === "box_office"
+                            ? "Taquilla"
+                            : "Acceso"}
                     </td>
                     <td>{s.active ? "Activo" : "Desactivado"}</td>
                     <td>

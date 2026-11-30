@@ -121,7 +121,13 @@ export const commands = z.discriminatedUnion("action", [
     action: z.literal("invite_create"),
     email: z.email().max(254),
     name: z.string().trim().min(1).max(150),
-    role: z.enum(["platform_admin", "organizer", "box_office", "access_staff"]),
+    role: z.enum([
+      "platform_admin",
+      "organizer",
+      "box_office",
+      "access_staff",
+      "data_viewer",
+    ]),
     include_access: z.boolean().default(false),
     event_ids: z.array(id).max(100).default([]),
   }),
@@ -195,8 +201,19 @@ export const commands = z.discriminatedUnion("action", [
         z.object({
           event_id: id,
           roles: z
-            .array(z.enum(["organizer", "box_office", "access_staff"]))
-            .max(3),
+            .array(
+              z.enum([
+                "organizer",
+                "box_office",
+                "access_staff",
+                "data_viewer",
+              ]),
+            )
+            .max(4)
+            .refine(
+              (roles) => !roles.includes("data_viewer") || roles.length === 1,
+              "Visual de datos no se combina con permisos de trabajo en el mismo evento",
+            ),
         }),
       )
       .max(100),
@@ -205,7 +222,7 @@ export const commands = z.discriminatedUnion("action", [
     action: z.literal("staff"),
     event_id: id,
     user_id: id,
-    role: z.enum(["box_office", "access_staff", "organizer"]),
+    role: z.enum(["box_office", "access_staff", "organizer", "data_viewer"]),
     active: z.boolean(),
   }),
   z.object({

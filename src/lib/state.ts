@@ -1,7 +1,7 @@
 import { purchaseUsageForState } from "./purchase-limits";
 import type { DB, Row, Tx } from "./db";
 import { isOwner } from "./owner";
-import { admin, type Actor } from "./service";
+import { admin, dataViewerOnly, type Actor } from "./service";
 import { demoMode, appEnvironment } from "./config";
 
 // Batch independent SELECTs in one PostgreSQL round trip. All values stay bound
@@ -38,7 +38,9 @@ export async function state(db: DB, a: Actor | null) {
     const manageable: string[] = [],
       sellable: string[] = [],
       accessible: string[] = [],
-      visible: string[] = [];
+      visible: string[] = [],
+      analytics: string[] = [];
+    const viewerOnly = a ? await dataViewerOnly(tx, a) : false;
     if (a) {
       const memberships = isAdmin
         ? []
@@ -67,19 +69,24 @@ export async function state(db: DB, a: Actor | null) {
           .filter((s) => s.event_id === e.id)
           .map((s) => s.role);
         if (manager) manageable.push(e.id);
+        if (manager || roles.includes("data_viewer")) analytics.push(e.id);
         if (!e.archived_at && (manager || roles.includes("box_office")))
           sellable.push(e.id);
         if (!e.archived_at && (manager || roles.includes("access_staff")))
           accessible.push(e.id);
         if (
           manager ||
-          roles.some((r) => ["box_office", "access_staff"].includes(r))
+          roles.some((r) =>
+            ["box_office", "access_staff", "data_viewer"].includes(r),
+          )
         )
           visible.push(e.id);
       }
     }
-    const events = all.filter(
-      (e) => e.status === "published" || visible.includes(e.id),
+    const events = all.filter((e) =>
+      viewerOnly
+        ? analytics.includes(e.id)
+        : e.status === "published" || visible.includes(e.id),
     );
     const ids = events.map((e) => e.id);
     const [images, types, phases] = await readBatch(tx, [
@@ -151,7 +158,7 @@ export async function state(db: DB, a: Actor | null) {
       people: Row[] = [],
       staff: Row[] = [],
       members: Row[] = [];
-    if (a) {
+    if (a && !viewerOnly) {
       orders = (
         await tx.query(
           `SELECT id,event_id,buyer_user_id,gift_email IS NOT NULL AS is_gift,buyer_name,buyer_email,buyer_category,channel,status,is_test,total_cop,subtotal_cop,fees_cop,reservation_expires_at,created_at,confirmed_at,created_by FROM orders WHERE buyer_user_id=$1 OR event_id=ANY($2::uuid[]) ORDER BY created_at DESC`,
@@ -246,25 +253,27 @@ export async function state(db: DB, a: Actor | null) {
         )
       ).rows;
     return {
-      transfers: a
-        ? (
-            await tx.query(
-              "SELECT r.id,r.from_user_id,p.name AS from_name,r.to_user_id,r.recipient_email,r.kind,r.status,r.expires_at FROM ticket_transfers r JOIN profiles p ON p.id=r.from_user_id WHERE r.from_user_id=$1 OR lower(r.recipient_email)=lower($2) ORDER BY r.created_at DESC LIMIT 100",
-              [a.id, a.email_verified ? a.email ?? "" : ""],
-            )
-          ).rows
-        : [],
+      transfers:
+        a && !viewerOnly
+          ? (
+              await tx.query(
+                "SELECT r.id,r.from_user_id,p.name AS from_name,r.to_user_id,r.recipient_email,r.kind,r.status,r.expires_at FROM ticket_transfers r JOIN profiles p ON p.id=r.from_user_id WHERE r.from_user_id=$1 OR lower(r.recipient_email)=lower($2) ORDER BY r.created_at DESC LIMIT 100",
+                [a.id, a.email_verified ? (a.email ?? "") : ""],
+              )
+            ).rows
+          : [],
       demo: demoMode(),
       environment: appEnvironment(),
       actor: a,
       owner_maintenance: await isOwner(tx, a),
-      purchase_usage: a
-        ? await purchaseUsageForState(
-            tx,
-            a.id,
-            events.map((e) => e.id),
-          )
-        : [],
+      purchase_usage:
+        a && !viewerOnly
+          ? await purchaseUsageForState(
+              tx,
+              a.id,
+              events.map((e) => e.id),
+            )
+          : [],
       profile,
       invitations,
       pending_invitation: await (
@@ -275,6 +284,8 @@ export async function state(db: DB, a: Actor | null) {
         manage: manageable,
         sell: sellable,
         access: accessible,
+        analytics,
+        viewer_only: viewerOnly,
       },
       organizations: orgs,
       events,

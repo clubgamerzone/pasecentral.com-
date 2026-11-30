@@ -61,3 +61,19 @@ Trabajo aislado en `.local/worktrees/brand-about-production`, rama `codex/brand-
 Capturas revisadas de hero/footer 390/1440 y tarjeta social; controles de ancho adicionales 320/768. Impresión excluye el footer y conserva layout de boletas. Aviso opcional lna de QZ en webpack de Windows y solicitudes canceladas en dev no se consideran impresión física probada. Compilación final y publicación se registran al completarse; no se construye mientras corra Next dev del mismo worktree.
 
 Compilación final `next build --webpack` completada correctamente tras la corrección responsive; rutas públicas e iconos generados. Sin variables ni migraciones nuevas. Publicación autorizada a main, seguida de verificación del dominio y CI para el SHA exacto.
+
+### Publicación iniciada
+
+Entrega enviada por el conector autenticado de GitHub porque Git Credential Manager local solicitó renovar sesión. El árbol remoto `e9198e25321421a51da79c8c659eed49504a3da2` coincide exactamente con el árbol probado del commit local `0b8474b172a4fbdc8b56362e9e281cb2d25add8d`; commit publicado `250b10e153bcbb042b800c77a6ec4e828ad853f2`, padre productivo `d67c7c0bd038b3e446b5d753c3cb2e4a62056177`. Main local se actualizó por fast-forward. Se preservaron propuestas/notas originales en stash `Preserved brand proposals and release notes integrated in 250b10e`; no aplicar sobre main porque ya están integradas. No se tocaron archivos privados ignorados.
+
+CI main: run 46490929001. Vercel: https://vercel.com/jds-projects-5cb9c772/pasecentral-demo/5kGNm2b87TKQbCCebfx9391U1jdK . Comprobaciones remotas en curso; resultados se registran abajo al completarse.
+
+### Verificación del dominio productivo
+
+Vercel confirmó success para `250b10e153bcbb042b800c77a6ec4e828ad853f2`. Smoke público en https://pasecentral.app: **36/36 comprobaciones aprobadas**. Incluye /quienes-somos (200), título/canonical/OG, identidad de ClubGamerZone, alcance parqueaderos, 12 FAQ, contacto, iconos ICO/SVG/Apple/social reales y metadata, anchos1440/390/320, condiciones/privacidad sin textos de desarrollo, marca y footer del evento, navegación pública y APIs privadas401/estado anónimo sin información privada. Sin errores de navegador; cero cambios financieros, pagos intentados o mensajes enviados.
+
+Evidencia privada: `.local/brand-about-production-smoke.json`, script `.local/smoke-brand-about-production.mjs`, capturas `.local/about-production-hero-{1440,390}.png` y footer equivalentes. Revisadas visualmente las capturas productivas móvil/escritorio. CI remoto adicional sigue en curso; ver resultado final abajo. Estas notas posteriores quedan locales para continuidad sin otro despliegue puramente documental; la entrega publicada sí contiene el código y documentación preparada.
+
+### Cierre de verificación
+
+GitHub Actions main run **46490929001**, job **142103000467**: completed/success confirmado para el commit publicado. Pasan lint, tipos, unitarias, build y E2E en Linux, además de la validación local 241/241 unitarias y49/49 E2E. Dominio productivo36/36. Código publicado y main local alineados en250b10e153bcbb042b800c77a6ec4e828ad853f2; sin trabajo de aplicación pendiente de esta entrega. Solamente estas notas posteriores quedan locales para continuidad. Compra real, impresora/EDA51 y revisión jurídica integral no se ejecutaron ni se declaran aprobadas por esta entrega de marca e información.
