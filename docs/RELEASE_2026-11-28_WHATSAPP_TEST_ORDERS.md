@@ -1,0 +1,13 @@
+# Entrega 2026-11-28: imagenes, WhatsApp Web y compras de prueba
+
+Publicado en GitHub main: 50ff7ed39437b05cf9393e849beeb0ccad642b66. Vercel informo success para ese commit. Evento publico respondio HTTP 200 con titulo y og:image. No se utilizo control remoto ni se envio un mensaje de WhatsApp real.
+
+Compartir: Mis entradas -> documento -> Copiar imagen / Descargar imagen por entrada. Compartir por WhatsApp Web abre exclusivamente web.whatsapp.com; una sola boleta valida intenta copiarse en el mismo click. Pegar con Ctrl+V en el chat. El PDF sigue disponible como descarga. Los PNG originales conservan QR y dos partes; no se emiten entradas nuevas. Implementacion y limites: docs/WHATSAPP_WEB_SHARING.md.
+
+Clasificacion: ordenes -> Marcar compra como prueba (solo administrador global, motivo obligatorio), Mostrar compras de prueba y Restaurar como venta comercial. Migracion 017 aplicada con respaldo AES-256-GCM verificado; registros existentes sin modificaciones durante la migracion. Se clasificaron exclusivamente las compras previamente identificadas de las boletas 1, 2 y 3: tres compras, 30000 COP reales conservados, cero compras comerciales en ese evento al comprobar. Comparacion transaccional confirmo pagos, caja y tickets intactos. Auditoria conservada. No hubo reembolso ni anulacion. Referencia funcional: docs/TEST_PURCHASES.md.
+
+QA conjunto: 175 pruebas en 24 archivos; cinco recorridos Playwright; lint, tipos y build webpack aprobados. Portapapeles Chromium real: PNG 2240x2560, lectura y pegado Ctrl+V; rechazo de permiso sin falso exito; PDF opcional; preimpresas; clasificacion y restauracion; configuracion de impresora. No ensayo fisico adicional ni prueba de envio real a WhatsApp. Vercel comprobo su despliegue normal. Logs privados en el worktree .local/worktrees/whatsapp-web/.local/release-whatsapp-*.log.
+
+Operacion privada repetible: .local/migrate-production-test-orders.mjs y .local/classify-three-production-test-orders.ts; usan conexion TLS de produccion y secretos privados existentes, respaldos cifrados en .local/backups y reportes privados .local/test-order-*-report.json. No publicar esos archivos. La clasificacion valida la lista fija previa y numeros 1,2,3; no selecciona compras futuras. Un primer intento hizo rollback completo por nivel de aislamiento del helper; corregido usando REPEATABLE READ desde BEGIN y SAVEPOINT en llamadas anidadas. Reintento confirmado atomico.
+
+Historial de entradas y APK excluidos de este despliegue. La conexion propia Wompi de Carnavaleando sigue separada y pendiente del paso manual del navegador. Esta entrega no cambia el comercio receptor.

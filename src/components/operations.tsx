@@ -1,4 +1,5 @@
 "use client";
+import { PurchaseLimitFields } from "./purchase-limits";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Preprints } from "./preprints";
@@ -116,6 +117,7 @@ export function EventEditor({
               <Field name="venue_name" label="Nombre del recinto" />
               <Field name="address" label="Dirección" />
               <EventSchedule />
+              <PurchaseLimitFields />
               <div className="full">
                 <label htmlFor="description">Descripción</label>
                 <textarea
@@ -469,11 +471,13 @@ export function EventEditor({
                 <div className="form-grid">
                   <Field name="ticket_type_id" label="Localidad">
                     <select id="ticket_type_id" name="ticket_type_id">
-                      {types.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
+                      {types
+                        .filter((t) => t.active)
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
                     </select>
                   </Field>
                   <Field name="channel" label="Canal">
@@ -809,6 +813,12 @@ export function BoxOffice() {
               </p>
             )}
             <h3 style={{ marginTop: 27 }}>Selecciona las entradas</h3>
+            {e?.max_tickets_per_order != null && (
+              <p className="notice">
+                Máximo {e.max_tickets_per_order} boletas por venta, sumando
+                todas las localidades.
+              </p>
+            )}
             {prices.length === 0 && (
               <p className="notice" role="status">
                 No hay entradas con precio vigente para este canal.
@@ -953,7 +963,7 @@ export function BoxOffice() {
                 )}
               </div>
               <AttendeeFields
-                types={types}
+                types={prices.map(({ t }) => t)}
                 quantities={saleQuantities}
                 people={people}
                 onChange={setPeople}

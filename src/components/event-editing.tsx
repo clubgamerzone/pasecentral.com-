@@ -1,4 +1,5 @@
 "use client";
+import { PurchaseLimitFields } from "./purchase-limits";
 import { useEffect, useRef, useState } from "react";
 import type { Row } from "@/lib/db";
 import { TicketArtEditor } from "./ticket-art-editor";
@@ -94,6 +95,8 @@ export function EventDetails({ event: e }: { event: Row }) {
     "venue_name",
     "address",
     "capacity",
+    "max_tickets_per_order",
+    "max_active_tickets_per_user",
     "starts_at",
     "ends_at",
     "admission_starts_at",
@@ -133,6 +136,7 @@ export function EventDetails({ event: e }: { event: Row }) {
           />
           <Field name="address" label="Dirección" defaultValue={e.address} />
           <EventSchedule event={e} />
+          <PurchaseLimitFields event={e} />
           <label className="field full">
             <span>Descripción del evento</span>
             <textarea

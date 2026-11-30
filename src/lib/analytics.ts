@@ -1,3 +1,4 @@
+import { estimateWompiFeeCop, WOMPI_ESTIMATE_RATE } from "./wompi-fees";
 import { z } from "zod";
 import type { DB, Row } from "./db";
 import { admin, fail, type Actor } from "./service";
@@ -107,6 +108,19 @@ export function buildAnalytics(
   const allOrderIds = new Set(allOrders.map((o) => o.id));
   const paidIds = new Set(paidOrders.map((o) => o.id)),
     confirmedIds = new Set(confirmedOrders.map((o) => o.id));
+  const wompiSalesPayments = d.payments.filter(
+    (p) =>
+      paidIds.has(p.order_id) &&
+      p.provider === "wompi" &&
+      p.status === "approved" &&
+      p.amount_cop > 0,
+  );
+  const feeByOrder = new Map<string, number>();
+  for (const p of wompiSalesPayments)
+    feeByOrder.set(
+      p.order_id,
+      (feeByOrder.get(p.order_id) ?? 0) + estimateWompiFeeCop(p.amount_cop),
+    );
   const tickets = d.tickets.filter((t) => confirmedIds.has(t.order_id)),
     paidTickets = tickets.filter((t) => paidIds.has(t.order_id));
   const active = tickets.filter((t) => ["valid", "used"].includes(t.status)),
@@ -416,6 +430,14 @@ export function buildAnalytics(
         "amount_cop",
       ),
       net_cop: gross - refunded,
+      estimated_wompi_fees_cop: [...feeByOrder.values()].reduce(
+        (n, v) => n + v,
+        0,
+      ),
+      estimated_net_sales_cop:
+        gross - refunded - [...feeByOrder.values()].reduce((n, v) => n + v, 0),
+      wompi_sales_transactions: wompiSalesPayments.length,
+      wompi_fee_rate: WOMPI_ESTIMATE_RATE,
       approved_cop: sum(approved, "amount_cop"),
       average_order_cop: paidOrders.length
         ? Math.round(gross / paidOrders.length)
@@ -513,7 +535,7 @@ export async function analytics(db: DB, a: Actor, input: unknown = {}) {
     ).rows;
     const payments = (
       await tx.query(
-        "SELECT order_id,status,amount_cop,method,created_at,verified_at FROM payments WHERE order_id=ANY($1::uuid[])",
+        "SELECT id,order_id,provider,status,amount_cop,method,created_at,verified_at FROM payments WHERE order_id=ANY($1::uuid[])",
         [orderIds],
       )
     ).rows;

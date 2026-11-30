@@ -158,4 +158,44 @@ describe("firma QZ de boletas dobles", () => {
       400,
     );
   });
+  it("no firma lectura de archivos/URL, HTML ni destinos de archivo/host", async () => {
+    for (const modify of [
+      (p: { params: { printer: object; data: object[] } }) => {
+        p.params.printer = { name: "STAR de ensayo", file: "C:/fictional.txt" };
+      },
+      (p: { params: { printer: object; data: object[] } }) => {
+        p.params.printer = {
+          name: "STAR de ensayo",
+          host: "192.0.2.1",
+          port: 9100,
+        };
+      },
+      (p: { params: { printer: object; data: object[] } }) => {
+        p.params.data = [
+          {
+            type: "raw",
+            format: "command",
+            flavor: "file",
+            data: "file:///C:/fictional.txt",
+          },
+        ];
+      },
+      (p: { params: { printer: object; data: object[] } }) => {
+        p.params.data = [
+          {
+            type: "pixel",
+            format: "html",
+            flavor: "plain",
+            data: "<img src='https://example.test'>",
+          },
+        ];
+      },
+    ]) {
+      const parsed = JSON.parse(payload);
+      modify(parsed);
+      expect(
+        (await POST(request({ request: JSON.stringify(parsed) }))).status,
+      ).toBe(403);
+    }
+  });
 });

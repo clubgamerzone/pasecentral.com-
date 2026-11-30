@@ -263,6 +263,7 @@ export function AnalyticsPanel({
   const capacity = r?.events.reduce((sum, e) => sum + e.capacity, 0) ?? 0;
   const metricTones: Tone[] = s
     ? [
+        signedTone(s.estimated_net_sales_cop),
         signedTone(s.gross_cop),
         signedTone(s.net_cop),
         signedTone(s.sold_tickets),
@@ -287,6 +288,7 @@ export function AnalyticsPanel({
     : [];
   const metricNotes = s
     ? [
+        "Estimado: comisión e IVA incluidos",
         s.gross_cop > 0 ? "Ventas confirmadas" : "Sin ventas",
         s.net_cop < 0
           ? "Saldo negativo"
@@ -475,6 +477,11 @@ export function AnalyticsPanel({
           >
             {[
               [
+                "Ventas netas",
+                money(s.estimated_net_sales_cop),
+                `Menos devoluciones y ${money(s.estimated_wompi_fees_cop)} de comisiones Wompi estimadas`,
+              ],
+              [
                 "Ventas brutas",
                 money(s.gross_cop),
                 `${s.paid_orders} órdenes con cobro`,
@@ -548,6 +555,35 @@ export function AnalyticsPanel({
               </article>
             ))}
           </div>
+          <details className="analytics-details" style={{ marginBottom: 16 }}>
+            <summary>Cómo calculamos las ventas netas</summary>
+            <p>
+              Ventas brutas menos devoluciones registradas y comisiones Wompi
+              estimadas de sus pagos aprobados. Tarifa utilizada: 2,65 % + $700
+              por transacción exitosa, más IVA del 19 % sobre esa comisión. El
+              cargo fijo se aplica por transacción, no por boleta.
+            </p>
+            <p>
+              {s.wompi_sales_transactions} transacciones Wompi de ventas
+              confirmadas en el filtro. Se excluyen compras de prueba, pagos
+              fallidos y ventas manuales en efectivo o transferencia. Redondeo
+              al peso por transacción; las comisiones originales se mantienen al
+              registrar devoluciones.
+            </p>
+            <p>
+              Es una estimación con la tarifa estándar del Plan Avanzado; una
+              tarifa negociada, otro plan, retenciones o ajustes del proveedor
+              pueden cambiar la liquidación. No representa dinero consignado al
+              banco.{" "}
+              <a
+                href="https://wompi.co/es/co/planes-tarifas/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Tarifas Wompi
+              </a>
+            </p>
+          </details>
           <button
             className="btn small"
             type="button"

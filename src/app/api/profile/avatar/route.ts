@@ -5,7 +5,7 @@ import { requireActor, supabase } from "@/lib/auth";
 import { database } from "@/lib/db";
 import { demoMode } from "@/lib/config";
 import { audit, one, fail, rateLimit } from "@/lib/service";
-import { originCheck, errorResponse } from "@/lib/http";
+import { originCheck, errorResponse, formBody } from "@/lib/http";
 import { normalizeAvatar } from "@/lib/avatar";
 export const runtime = "nodejs";
 async function remove(path: string) {
@@ -59,12 +59,7 @@ export async function POST(req: Request) {
     const a = await requireActor(),
       db = await database();
     await rateLimit(db, `avatar:${a.id}`, 10);
-    if (!req.headers.get("content-type")?.includes("multipart/form-data"))
-      fail("Se requiere una imagen", 415);
-    const length = Number(req.headers.get("content-length"));
-    if (!length || length > 2 * 1024 * 1024 + 65536)
-      fail("La imagen debe pesar como máximo 2 MB", 413);
-    const form = await req.formData(),
+    const form = await formBody(req, 2 * 1024 * 1024 + 65536),
       file = form.get("image");
     if (!(file instanceof File)) fail("Selecciona una imagen");
     const bytes = await normalizeAvatar(Buffer.from(await file.arrayBuffer()));

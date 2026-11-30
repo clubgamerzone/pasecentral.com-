@@ -3,7 +3,7 @@ import { requireActor } from "@/lib/auth";
 import { database } from "@/lib/db";
 import { permit, one, fail, rateLimit } from "@/lib/service";
 import { setTicketArt, setTicketArtCaption } from "@/lib/ticket-art";
-import { errorResponse, originCheck, jsonBody } from "@/lib/http";
+import { errorResponse, originCheck, jsonBody, formBody } from "@/lib/http";
 export const runtime = "nodejs";
 type Context = { params: Promise<{ eventId: string }> };
 export async function PATCH(req: Request, { params }: Context) {
@@ -52,10 +52,7 @@ export async function POST(req: Request, { params }: Context) {
       db = await database();
     await permit(db, actor, eventId, "manage");
     await rateLimit(db, `ticket-art:${actor.id}`, 20);
-    const length = Number(req.headers.get("content-length"));
-    if (!length || length > 4 * 1024 * 1024 + 65536)
-      fail("Usa una imagen de hasta 4 MB", 413);
-    const form = await req.formData();
+    const form = await formBody(req, 4 * 1024 * 1024 + 65536);
     const caption = z
       .string()
       .trim()

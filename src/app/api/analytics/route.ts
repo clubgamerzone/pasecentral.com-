@@ -61,6 +61,11 @@ export async function GET(req: Request) {
               complimentary_tickets: "Cortesías",
               active_tickets: "Vigentes",
               cancelled_tickets: "Anuladas",
+              estimated_net_sales_cop: "Ventas netas estimadas COP",
+              estimated_wompi_fees_cop:
+                "Comisiones Wompi estimadas con IVA COP",
+              wompi_sales_transactions:
+                "Transacciones Wompi de ventas confirmadas",
               gross_cop: "Ventas brutas COP",
               refunds_cop: "Devoluciones registradas COP",
               completed_refunds_cop: "Devoluciones completadas COP",

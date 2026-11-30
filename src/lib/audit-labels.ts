@@ -2,6 +2,68 @@ export const auditOperations: Record<
   string,
   { label: string; description: string }
 > = {
+  payment_customer_limit_review: {
+    label: "Pago aprobado pendiente por limite de boletas",
+    description:
+      "El pago permanece registrado, pero no se emiten boletas porque la cuenta superaria el maximo del evento. Requiere revision administrativa.",
+  },
+  owner_delete_order: {
+    label: "Venta individual eliminada",
+    description:
+      "El propietario eliminó una venta con sus boletas y registros locales, sin devolución externa.",
+  },
+  owner_cancel_ticket: {
+    label: "Boleta individual anulada",
+    description:
+      "El propietario anuló una boleta conservando su venta y las otras entradas.",
+  },
+  owner_delete_ticket: {
+    label: "Boleta individual eliminada",
+    description:
+      "El propietario eliminó una boleta conservando el importe y cupo de su compra.",
+  },
+  owner_configured: {
+    label: "Cuenta principal configurada",
+    description: "Asignacion privada de la cuenta verificada del propietario.",
+  },
+  owner_archive_event: {
+    label: "Evento archivado por el propietario",
+    description: "Cierra ventas y acceso y conserva la operacion del evento.",
+  },
+  owner_restore_event: {
+    label: "Evento restaurado por el propietario",
+    description:
+      "Retira el archivo manteniendo ventas cerradas hasta publicacion normal.",
+  },
+  owner_cancel_tickets: {
+    label: "Boletas anuladas por el propietario",
+    description:
+      "Anula boletas del evento y bloquea stock preimpreso; conserva cobros.",
+  },
+  owner_reset_event: {
+    label: "Operacion del evento reiniciada",
+    description:
+      "Retira ventas, pagos registrados, boletas y cajas del evento con respaldo cifrado. No devuelve cobros externos.",
+  },
+  owner_delete_event: {
+    label: "Evento borrado por el propietario",
+    description:
+      "Elimina evento y operacion conservando respaldo cifrado y auditoria.",
+  },
+  owner_delete_user: {
+    label: "Cuenta eliminada por el propietario",
+    description:
+      "Elimina la identidad Auth y anonimiza el perfil historico; retira permisos y anula entradas sin usar.",
+  },
+  owner_suspend_user: {
+    label: "Cuenta suspendida por el propietario",
+    description: "Bloquea el acceso a la app sin borrar su historial.",
+  },
+  owner_restore_user: {
+    label: "Cuenta reactivada por el propietario",
+    description: "Retira la suspension de acceso de una cuenta existente.",
+  },
+
   order_marked_test: {
     label: "Compra marcada como prueba",
     description:

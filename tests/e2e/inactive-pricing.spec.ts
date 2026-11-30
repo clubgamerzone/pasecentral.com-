@@ -11,12 +11,15 @@ test("fases desactivadas desaparecen de compra y taquilla y no permiten vender",
   await expect(page.locator(".nav-foot")).toContainText("Administración demo");
   const state = await (await page.request.get("/api/state")).json();
   const event = state.events.find(
-    (e: { status: string }) => e.status === "published",
+    (e: { id: string }) => e.id === "00000000-0000-4000-8000-000000000002",
   );
+  expect(event).toBeDefined();
+  expect(event.status).toBe("published");
   const vip = state.types.find(
     (t: { event_id: string; name: string }) =>
       t.event_id === event.id && t.name === "VIP",
   );
+  expect(vip).toBeDefined();
   const phases = state.phases.filter(
     (p: { ticket_type_id: string; active: boolean }) =>
       p.ticket_type_id === vip.id && p.active,

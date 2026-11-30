@@ -1,4 +1,6 @@
+import { purchaseUsageForState } from "./purchase-limits";
 import type { DB, Row, Tx } from "./db";
+import { isOwner } from "./owner";
 import { admin, type Actor } from "./service";
 import { demoMode, appEnvironment } from "./config";
 
@@ -65,8 +67,10 @@ export async function state(db: DB, a: Actor | null) {
           .filter((s) => s.event_id === e.id)
           .map((s) => s.role);
         if (manager) manageable.push(e.id);
-        if (manager || roles.includes("box_office")) sellable.push(e.id);
-        if (manager || roles.includes("access_staff")) accessible.push(e.id);
+        if (!e.archived_at && (manager || roles.includes("box_office")))
+          sellable.push(e.id);
+        if (!e.archived_at && (manager || roles.includes("access_staff")))
+          accessible.push(e.id);
         if (
           manager ||
           roles.some((r) => ["box_office", "access_staff"].includes(r))
@@ -159,7 +163,7 @@ export async function state(db: DB, a: Actor | null) {
         tx,
         [
           {
-            sql: `SELECT t.id,t.owner_user_id,t.event_id,t.ticket_type_id,t.event_sequence,t.visible_number,t.security_serial,t.status,t.used_at,t.issued_at,i.order_id,i.type_name,e.title AS event_title,e.starts_at AS event_starts_at,e.venue_name AS event_venue_name,EXISTS(SELECT 1 FROM ticket_transfer_items ti JOIN ticket_transfers r ON r.id=ti.transfer_id WHERE ti.ticket_id=t.id AND r.status='pending') AS transfer_pending FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN events e ON e.id=t.event_id WHERE t.owner_user_id=$1 OR t.event_id=ANY($2::uuid[]) OR (i.order_id=ANY($3::uuid[]) AND t.owner_user_id IS NULL) ORDER BY t.event_sequence`,
+            sql: `SELECT t.id,t.owner_user_id,t.event_id,t.ticket_type_id,t.event_sequence,t.visible_number,t.security_serial,t.status,t.used_at,t.issued_at,i.order_id,i.type_name,e.title AS event_title,e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.admission_ends_at AS event_admission_ends_at,e.status AS event_status,e.venue_name AS event_venue_name,EXISTS(SELECT 1 FROM ticket_transfer_items ti JOIN ticket_transfers r ON r.id=ti.transfer_id WHERE ti.ticket_id=t.id AND r.status='pending') AS transfer_pending FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN events e ON e.id=t.event_id WHERE t.owner_user_id=$1 OR t.event_id=ANY($2::uuid[]) OR (i.order_id=ANY($3::uuid[]) AND t.owner_user_id IS NULL) ORDER BY t.event_sequence`,
             params: [a.id, [...sellable, ...accessible], orderIds],
           },
           {
@@ -246,13 +250,21 @@ export async function state(db: DB, a: Actor | null) {
         ? (
             await tx.query(
               "SELECT r.id,r.from_user_id,p.name AS from_name,r.to_user_id,r.recipient_email,r.kind,r.status,r.expires_at FROM ticket_transfers r JOIN profiles p ON p.id=r.from_user_id WHERE r.from_user_id=$1 OR lower(r.recipient_email)=lower($2) ORDER BY r.created_at DESC LIMIT 100",
-              [a.id, a.email ?? ""],
+              [a.id, a.email_verified ? a.email ?? "" : ""],
             )
           ).rows
         : [],
       demo: demoMode(),
       environment: appEnvironment(),
       actor: a,
+      owner_maintenance: await isOwner(tx, a),
+      purchase_usage: a
+        ? await purchaseUsageForState(
+            tx,
+            a.id,
+            events.map((e) => e.id),
+          )
+        : [],
       profile,
       invitations,
       pending_invitation: await (

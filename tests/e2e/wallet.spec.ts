@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+import { DEMO_BUYER, resetDemoBuyer } from "./helpers/demo-roles";
 const headers = { origin: "http://127.0.0.1:3100" };
 async function login(page: Page, name: string) {
   await page.goto("/login");
@@ -40,18 +41,48 @@ test("comprador entra a sus boletas, desliza en móvil y abre solo su vista pers
   await page.setViewportSize({ width: 390, height: 844 });
   // Invitation QA promotes this shared demo identity; restore a buyer-only persona for this test.
   await login(page, "Administración demo");
-  const resetRole = await page.request.post("/api/commands", {
-    headers,
-    data: {
-      action: "team_update",
-      user_id: "00000000-0000-4000-8000-000000000015",
-      platform_admin: false,
-      assignments: [],
-    },
-  });
+  const resetRole = await resetDemoBuyer(page.request);
   expect(resetRole.ok()).toBeTruthy();
   await login(page, "Comprador demo");
   await expect(page).toHaveURL(/\/account\/tickets$/);
+  const effective = await (await page.request.get("/api/state")).json();
+  expect(effective.actor.id).toBe(DEMO_BUYER);
+  expect(effective.permissions).toEqual({
+    admin: false,
+    manage: [],
+    sell: [],
+    access: [],
+  });
+  expect(effective.organizations).toEqual([]);
+  expect((await page.request.get("/api/reports?kind=sales")).status()).toBe(
+    403,
+  );
+  expect((await page.request.get("/api/analytics")).status()).toBe(403);
+  expect(
+    (
+      await page.request.get(
+        "/api/organizations/00000000-0000-4000-8000-000000000001/wompi",
+      )
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await page.request.post("/api/commands", {
+        headers,
+        data: {
+          action: "team_update",
+          user_id: DEMO_BUYER,
+          platform_admin: true,
+          assignments: [],
+        },
+      })
+    ).status(),
+  ).toBe(403);
+  await page.goto("/admin");
+  await expect(
+    page.getByText("No tienes acceso a esta sección.", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/account/tickets");
   await purchase(page, 3);
   await page.reload();
   const state = await (await page.request.get("/api/state")).json();
@@ -184,5 +215,83 @@ test("personal mantiene su puesto, ve acceso a sus tiquetes y no hereda permisos
   ]) {
     await login(page, name);
     await expect(page).toHaveURL(new RegExp(`${path}$`));
+  }
+});
+
+test("separa historial sin QR y ordena los próximos por cercanía, incluso sin catálogo", async ({
+  page,
+}) => {
+  await login(page, "Comprador demo");
+  const order = await purchase(page, 5);
+  const state = await (await page.request.get("/api/state")).json();
+  const tickets = state.tickets.filter(
+    (t: { order_id: string }) => t.order_id === order.order_id,
+  );
+  expect(tickets).toHaveLength(5);
+  const date = (days: number) =>
+    new Date(Date.now() + days * 86400000).toISOString();
+  // UI fixture only: no database dates/statuses or access permissions are changed.
+  const entries = tickets.map((ticket: Record<string, unknown>, i: number) => ({
+    ...ticket,
+    event_id: `history-fixture-${i}`,
+    event_title: [
+      "Evento lejano",
+      "Evento cercano",
+      "Entrada ya usada",
+      "Evento anterior",
+      "Evento cancelado",
+    ][i],
+    event_starts_at: date([3, 1, 1, -5, 2][i]),
+    event_ends_at: null,
+    event_admission_ends_at: null,
+    event_status: i === 4 ? "cancelled" : "published",
+    status: i === 2 ? "used" : "valid",
+    used_at: i === 2 ? new Date().toISOString() : null,
+  }));
+  const previews: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/tickets") && request.method() === "POST") {
+      const body = request.postDataJSON();
+      if (body.preview_ticket_id) previews.push(body.preview_ticket_id);
+    }
+  });
+  await page.route("**/api/state", (route) =>
+    route.fulfill({ json: { ...state, tickets: entries, events: [] } }),
+  );
+  await page.goto("/account/tickets");
+  await expect(page.locator(".wallet-ticket-card h3")).toHaveText([
+    "Evento cercano",
+    "Evento lejano",
+  ]);
+  const history = page.getByRole("region", {
+    name: "Historial de entradas",
+    exact: true,
+  });
+  await expect(history.locator(".wallet-history-card")).toHaveCount(3);
+  await expect(history).toContainText("Entrada utilizada");
+  await expect(history).toContainText("Evento pasado");
+  await expect(history).toContainText("Evento cancelado");
+  await expect(history.locator("img")).toHaveCount(0);
+  await expect(
+    history.getByRole("link", { name: "Consultar entrada", exact: true }),
+  ).toHaveCount(3);
+  await expect(
+    page.getByRole("img", { name: /Boleta con QR/ }).first(),
+  ).toBeVisible();
+  for (const ticket of entries.slice(2))
+    expect(previews).not.toContain(ticket.id);
+  await expect(
+    page.getByRole("checkbox", { name: /Seleccionar PC-/ }),
+  ).toHaveCount(2);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+    ).toBe(true);
+    await history.screenshot({
+      path: `test-results/wallet-history-${width}.png`,
+    });
   }
 });

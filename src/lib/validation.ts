@@ -8,6 +8,10 @@ const eventCapacity = z.preprocess(
   (value) => (value === "" || value === undefined ? null : value),
   z.coerce.number().int().min(1).max(1000000).nullable(),
 );
+const ticketLimit = z.preprocess(
+  (v) => (v === "" || v === undefined ? null : v),
+  z.coerce.number().int().min(1).max(1000000).nullable(),
+);
 const typeCapacity = (minimum: number) =>
   z.preprocess(
     (value) => (value === "" || value === undefined ? null : value),
@@ -93,6 +97,8 @@ export const commands = z.discriminatedUnion("action", [
     admission_starts_at: date,
     admission_ends_at: date.nullable().default(null),
     capacity: eventCapacity,
+    max_tickets_per_order: ticketLimit.optional(),
+    max_active_tickets_per_user: ticketLimit.optional(),
     minimum_age: z.coerce.number().int().min(0).max(100).default(18),
   }),
   z.object({
@@ -142,6 +148,8 @@ export const commands = z.discriminatedUnion("action", [
     admission_starts_at: date,
     admission_ends_at: date.nullable().default(null),
     capacity: eventCapacity,
+    max_tickets_per_order: ticketLimit.default(null),
+    max_active_tickets_per_user: ticketLimit.default(null),
     minimum_age: z.coerce.number().int().min(0).max(100).default(18),
   }),
   z.object({

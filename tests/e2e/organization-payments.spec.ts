@@ -1,21 +1,5 @@
 import { test, expect } from "@playwright/test";
-test.afterEach(async ({ page }) => {
-  // This isolated suite shares its seed with the following printing test.
-  // Leave the fictitious sandbox merchant enabled after testing the pause.
-  const url = "/api/organizations/00000000-0000-4000-8000-000000000001/wompi";
-  const response = await page.request.get(url);
-  if (!response.ok()) return;
-  const data = await response.json();
-  if (data.mode === "disabled" && data.account_id)
-    await page.request.post(url, {
-      headers: { origin: "http://127.0.0.1:3100" },
-      data: {
-        action: "enable",
-        account_id: data.account_id,
-        webhook_configured: true,
-      },
-    });
-});
+import { randomUUID } from "node:crypto";
 test("administrador prepara comercio, confirma webhook, activa y pausa sin exponer llaves", async ({
   page,
 }) => {
@@ -23,16 +7,34 @@ test("administrador prepara comercio, confirma webhook, activa y pausa sin expon
   await page
     .getByRole("button", { name: "Administración demo", exact: true })
     .click();
+  await expect(page.locator(".nav-foot")).toContainText("Administración demo");
+  const otherUrl =
+    "/api/organizations/00000000-0000-4000-8000-000000000001/wompi";
+  const otherResponse = await page.request.get(otherUrl);
+  expect(otherResponse.ok()).toBe(true);
+  const otherBefore = await otherResponse.json();
+  const organizationName = `Comercio aislado ${randomUUID()}`;
+  const created = await page.request.post("/api/commands", {
+    headers: { origin: "http://127.0.0.1:3100" },
+    data: { action: "organization_save", name: organizationName },
+  });
+  expect(created.ok()).toBe(true);
+  const organizationId = (await created.json()).id;
+  const merchantUrl = `/api/organizations/${organizationId}/wompi`;
+  const merchant = page.getByRole("region", {
+    name: organizationName,
+    exact: true,
+  });
   await page
     .getByRole("link", { name: "Pagos por organización", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Pagos por organización", exact: true }),
   ).toBeVisible();
-  await page
+  await merchant
     .getByText("Conectar Wompi de esta organización", { exact: true })
     .click();
-  await page
+  await merchant
     .getByLabel("Nombre del comercio", { exact: true })
     .fill("Comercio de ensayo");
   for (const [label, value] of [
@@ -41,40 +43,39 @@ test("administrador prepara comercio, confirma webhook, activa y pausa sin expon
     ["Secreto de integridad", "test_integrity_fixture_only"],
     ["Secreto de eventos", "test_events_fixture_only"],
   ])
-    await page.getByLabel(label, { exact: true }).fill(value);
+    await merchant.getByLabel(label, { exact: true }).fill(value);
   page.once("dialog", (dialog) => dialog.accept());
-  await page
+  await merchant
     .getByRole("button", {
       name: "Guardar llaves y preparar webhook",
       exact: true,
     })
     .click();
-  await expect(page.getByLabel("URL de eventos", { exact: true })).toHaveValue(
-    /\/api\/webhooks\/wompi\/organizations\/[a-f0-9-]+$/,
-  );
-  await expect(page.getByLabel("Llave privada", { exact: true })).toHaveValue(
-    "",
-  );
-  const metadata = await (
-    await page.request.get(
-      "/api/organizations/00000000-0000-4000-8000-000000000001/wompi",
-    )
-  ).json();
+  await expect(
+    merchant.getByLabel("URL de eventos", { exact: true }),
+  ).toHaveValue(/\/api\/webhooks\/wompi\/organizations\/[a-f0-9-]+$/);
+  await expect(
+    merchant.getByLabel("Llave privada", { exact: true }),
+  ).toHaveValue("");
+  const metadata = await (await page.request.get(merchantUrl)).json();
   expect(JSON.stringify(metadata)).not.toContain("prv_test");
   expect(metadata.mode).toBe("disabled");
-  await page
+  await merchant
     .getByRole("checkbox", {
       name: "Confirmé el comercio y guardé su webhook en Wompi",
     })
     .check();
   page.once("dialog", (dialog) => dialog.accept());
-  await page
+  await merchant
     .getByRole("button", { name: "Activar este comercio", exact: true })
     .click();
   await expect(
-    page.getByText("Sandbox · pagos de prueba · Activo: Comercio de ensayo", {
-      exact: true,
-    }),
+    merchant.getByText(
+      "Sandbox · pagos de prueba · Activo: Comercio de ensayo",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
@@ -87,12 +88,13 @@ test("administrador prepara comercio, confirma webhook, activa y pausa sin expon
     fullPage: true,
   });
   page.once("dialog", (dialog) => dialog.accept());
-  await page
+  await merchant
     .getByRole("button", { name: "Pausar nuevas ventas online", exact: true })
     .click();
   await expect(
-    page.getByText(
+    merchant.getByText(
       /Sandbox · pagos de prueba · Nuevas ventas online deshabilitadas/,
     ),
   ).toBeVisible();
+  expect(await (await page.request.get(otherUrl)).json()).toEqual(otherBefore);
 });

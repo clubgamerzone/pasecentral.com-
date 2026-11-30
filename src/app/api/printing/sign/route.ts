@@ -28,6 +28,33 @@ export async function POST(req: Request) {
       parsed.params?.printer?.name !== required("NEXT_PUBLIC_QZ_PRINTER")
     )
       fail("Impresora no autorizada", 403);
+    if (parsed.call === "print") {
+      // QZ also supports reading URLs/local files and printing to files or hosts.
+      // The application only needs inline raw commands to its configured printer.
+      const safe = z
+        .object({
+          printer: z.strictObject({ name: z.string() }),
+          data: z
+            .array(
+              z.strictObject({
+                type: z.literal("raw"),
+                format: z.literal("command"),
+                flavor: z.literal("base64"),
+                data: z
+                  .string()
+                  .min(4)
+                  .max(200000)
+                  .regex(
+                    /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,
+                  ),
+              }),
+            )
+            .min(1)
+            .max(1),
+        })
+        .safeParse(parsed.params);
+      if (!safe.success) fail("Contenido de impresión no autorizado", 403);
+    }
     const signer = createSign("SHA512");
     // QZ verifies SHA512withRSA over the hexadecimal SHA-256 of the JSON.
     signer.update(createHash("sha256").update(body.request).digest("hex"));

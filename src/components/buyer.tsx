@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   Download,
   Printer,
-  Share2,
   CheckCircle2,
   Clock,
   AlertTriangle,
@@ -26,6 +25,7 @@ import { browserId } from "@/lib/browser-id";
 import { purchaseSelection } from "@/lib/purchase-return";
 import { PurchaseAccount } from "./purchase-account";
 import { PrinterConnection, usePrinterConnection } from "./printer-connection";
+import { TicketImagesDialog } from "./ticket-image-actions";
 import {
   PreprintActionDialog,
   type PreprintActionTarget,
@@ -66,6 +66,22 @@ export function EventPurchase({ slug }: { slug: string }) {
       (s, { t, p }) => s + (p?.price_cop ?? 0) * (quantities[t.id] ?? 0),
       0,
     );
+  const selectedQuantity = Object.values(saleQuantities).reduce(
+    (n, q) => n + q,
+    0,
+  );
+  const usage = data.purchase_usage?.find((u: Row) => u.event_id === e.id);
+  const remaining =
+    e.max_active_tickets_per_user == null
+      ? Infinity
+      : Math.max(
+          0,
+          e.max_active_tickets_per_user -
+            (usage?.active ?? 0) -
+            (usage?.reserved ?? 0),
+        );
+  const allowance = Math.min(e.max_tickets_per_order ?? Infinity, remaining);
+  const limitExceeded = selectedQuantity > allowance;
   return (
     <>
       <div className="buttons" style={{ marginBottom: 22 }}>
@@ -128,40 +144,80 @@ export function EventPurchase({ slug }: { slug: string }) {
               : "Evento para todas las edades."}{" "}
             Revisa las condiciones del evento.
           </p>
+          {(e.max_tickets_per_order != null ||
+            e.max_active_tickets_per_user != null) && (
+            <p className="notice">
+              {e.max_tickets_per_order != null && (
+                <>Máximo {e.max_tickets_per_order} boletas por compra. </>
+              )}
+              {e.max_active_tickets_per_user != null && (
+                <>
+                  Máximo {e.max_active_tickets_per_user} boletas activas por
+                  usuario en este evento.{" "}
+                  {data.actor && (
+                    <>
+                      Tienes {usage?.active ?? 0} vigentes y{" "}
+                      {usage?.reserved ?? 0} reservadas; puedes agregar hasta{" "}
+                      {remaining}.
+                    </>
+                  )}
+                </>
+              )}
+            </p>
+          )}
+          {limitExceeded && (
+            <p className="notice danger" role="alert">
+              Reduce la cantidad seleccionada para cumplir los límites de este
+              evento.
+            </p>
+          )}
           {prices.length === 0 && (
             <p className="notice" role="status">
               No hay entradas con precio vigente para este canal.
             </p>
           )}
-          {prices.map(({ t, p }) => (
-            <div className="buy-line" key={t.id}>
-              <div>
-                <b>{t.name}</b>
-                <p>
-                  {p
-                    ? `${p.name} · ${money(p.price_cop)}`
-                    : "Sin precio vigente"}
-                </p>
+          {prices.map(({ t, p }) => {
+            const quantity = saleQuantities[t.id] ?? 0;
+            const maximum = Math.max(
+              0,
+              Math.min(20, allowance - (selectedQuantity - quantity)),
+            );
+            const selectionValid = quantity <= maximum;
+            return (
+              <div className="buy-line" key={t.id}>
+                <div>
+                  <b>{t.name}</b>
+                  <p>
+                    {p
+                      ? `${p.name} · ${money(p.price_cop)}`
+                      : "Sin precio vigente"}
+                  </p>
+                </div>
+                <select
+                  aria-label={`Cantidad ${t.name}`}
+                  disabled={!p}
+                  value={selectionValid ? quantity : ""}
+                  onChange={(e) =>
+                    setQuantities({
+                      ...quantities,
+                      [t.id]: Number(e.target.value),
+                    })
+                  }
+                >
+                  {!selectionValid && (
+                    <option value="" disabled>
+                      Ajusta la cantidad
+                    </option>
+                  )}
+                  {Array.from({ length: maximum + 1 }, (_, n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                aria-label={`Cantidad ${t.name}`}
-                disabled={!p}
-                value={quantities[t.id] ?? 0}
-                onChange={(e) =>
-                  setQuantities({
-                    ...quantities,
-                    [t.id]: Number(e.target.value),
-                  })
-                }
-              >
-                {Array.from({ length: 21 }, (_, n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ))}
+            );
+          })}
           <div className="summary-line total">
             <span>Total</span>
             <span>{money(total)}</span>
@@ -249,7 +305,7 @@ export function EventPurchase({ slug }: { slug: string }) {
                     1 && (
                     <AttendeeFields
                       skipFirst
-                      types={types}
+                      types={prices.map(({ t }) => t)}
                       quantities={saleQuantities}
                       people={people}
                       onChange={setPeople}
@@ -306,7 +362,9 @@ export function EventPurchase({ slug }: { slug: string }) {
                 className="btn primary"
                 style={{ width: "100%", marginTop: 22 }}
                 disabled={
-                  busy || !Object.values(saleQuantities).some((n) => n > 0)
+                  busy ||
+                  limitExceeded ||
+                  !Object.values(saleQuantities).some((n) => n > 0)
                 }
               >
                 <Ticket />
@@ -394,7 +452,7 @@ export function Checkout({ orderId }: { orderId: string | null }) {
             : confirmed
               ? "Consulta y descarga cada QR desde tus entradas."
               : o.status === "needs_review"
-                ? "El pago llegó después del vencimiento y requiere atención del organizador. Esta orden no autoriza el ingreso."
+                ? "El pago requiere atención del organizador antes de emitir las entradas. Esta orden no autoriza el ingreso."
                 : expired
                   ? "Vuelve al evento para crear una nueva reserva. Si pagaste, espera la verificación del proveedor."
                   : "El estado se consulta al servidor. El regreso desde Wompi no confirma por sí mismo una compra."}
@@ -488,9 +546,6 @@ export function Tickets({
   const [doc, setDoc] = useState<Row | null>(null),
     [error, setError] = useState(""),
     [printing, setPrinting] = useState(false),
-    [shareFile, setShareFile] = useState<File | null>(null),
-    [sharing, setSharing] = useState(false),
-    [shareHelp, setShareHelp] = useState(false),
     [printJobs, setPrintJobs] = useState<Row[]>([]),
     [printSource, setPrintSource] = useState<"browser" | "qz">("browser"),
     [resolvingPrint, setResolvingPrint] = useState(false);
@@ -554,60 +609,6 @@ export function Tickets({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       notify((e as Error).message, true);
-    }
-  }
-  useEffect(() => {
-    if (!doc || preprinted) return;
-    let active = true;
-    fetch("/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        order_id: orderId,
-        owner_only: ownedOnly,
-        share: location.hash.slice(1) || undefined,
-        format: "pdf",
-      }),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error("No se pudo preparar el PDF");
-        const file = new File([await res.blob()], `entradas-${orderId}.pdf`, {
-          type: "application/pdf",
-        });
-        if (active) setShareFile(file);
-      })
-      .catch(() => {
-        if (active) setShareHelp(true);
-      });
-    return () => {
-      active = false;
-    };
-  }, [doc, orderId, preprinted, ownedOnly]);
-  async function sharePdf() {
-    if (!shareFile || !doc) return;
-    if (!navigator.canShare?.({ files: [shareFile] }) || !navigator.share) {
-      setShareHelp(true);
-      await pdf();
-      return;
-    }
-    setSharing(true);
-    try {
-      // The PDF is prepared before the click, preserving the browser's user activation.
-      await navigator.share({
-        files: [shareFile],
-        title: `Entradas · ${doc.event.title}`,
-        text: "Tus entradas de Pase Central. Cada QR admite un ingreso; no lo publiques.",
-      });
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") {
-        setShareHelp(true);
-        notify(
-          "No se pudo compartir el archivo. Descarga el PDF y adjúntalo en WhatsApp.",
-          true,
-        );
-      }
-    } finally {
-      setSharing(false);
     }
   }
   async function print(qz = false) {
@@ -860,7 +861,7 @@ export function Tickets({
           </div>
           <p className="helper">
             Marca las casillas debajo de las boletas. La selección solo afecta
-            la impresión; el PDF y el archivo compartido conservan todas las
+            la impresión; el PDF y el enlace compartido conservan todas las
             entradas. El consecutivo es único por evento y no cambia al
             reimprimir.
           </p>
@@ -907,41 +908,8 @@ export function Tickets({
             )}
           </>
         )}
-        {!preprinted && (
-          <button
-            className="btn"
-            onClick={sharePdf}
-            disabled={!shareFile || sharing}
-          >
-            <Share2 />
-            {sharing
-              ? "Compartiendo…"
-              : !shareFile
-                ? "Preparando PDF para compartir…"
-                : "Compartir PDF por WhatsApp"}
-          </button>
-        )}
+        {!preprinted && <TicketImagesDialog tickets={doc.tickets} />}
       </div>
-      {shareHelp && (
-        <div className="notice" style={{ marginTop: 16 }}>
-          El PDF contiene todas tus entradas, una por página y cada una con su
-          QR. En WhatsApp Web abre el chat, pulsa Adjuntar → Documento y
-          selecciona el PDF descargado.
-          <button
-            className="btn"
-            style={{ marginTop: 12 }}
-            onClick={() =>
-              window.open(
-                "https://web.whatsapp.com/",
-                "_blank",
-                "noopener,noreferrer",
-              )
-            }
-          >
-            Abrir WhatsApp Web
-          </button>
-        </div>
-      )}
       {printJobs.length > 0 && (
         <section
           className="panel no-print"

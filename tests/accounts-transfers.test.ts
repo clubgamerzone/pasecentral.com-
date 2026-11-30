@@ -68,6 +68,17 @@ async function rows(order: string) {
   ).rows;
 }
 describe("Cuentas y titularidad de entradas", () => {
+  it("no muestra regalos dirigidos a un correo sin verificar", async () => {
+    await reserve(true);
+    const verified = await state(db, { ...recipient, email_verified: true });
+    expect(verified.transfers).toHaveLength(1);
+    const unverified = await state(db, { ...recipient, email_verified: false });
+    expect(unverified.transfers).toHaveLength(0);
+    // The sender retains access to their own transfer history.
+    expect(
+      (await state(db, { ...buyer, email_verified: false })).transfers,
+    ).toHaveLength(1);
+  });
   it("comprueba mínimos configurables sin asumir edad exacta a partir de rangos", () => {
     expect(ageRangeCanMeetMinimum("25_34", 35)).toBe(false);
     expect(ageRangeCanMeetMinimum("18_24", 21)).toBe(true);

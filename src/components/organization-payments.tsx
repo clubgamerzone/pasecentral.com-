@@ -52,8 +52,11 @@ function Merchant({ organization }: { organization: Row }) {
     }
   }
   return (
-    <section className="panel section-stack">
-      <h2>{organization.name}</h2>
+    <section
+      className="panel section-stack"
+      aria-labelledby={`merchant-${organization.id}`}
+    >
+      <h2 id={`merchant-${organization.id}`}>{organization.name}</h2>
       {!data ? (
         <p role="status">{message || "Cargando configuración…"}</p>
       ) : (

@@ -48,6 +48,10 @@ export async function seed(db: DB) {
     await tx.query("INSERT INTO platform_admins(user_id) VALUES($1)", [
       USERS[0].id,
     ]);
+    await tx.query(
+      "INSERT INTO platform_owner(singleton,user_id) VALUES(true,$1) ON CONFLICT DO NOTHING",
+      [USERS[0].id],
+    );
     await tx.query("INSERT INTO organization_members VALUES($1,$2,$3)", [
       DEMO_ORG,
       USERS[1].id,

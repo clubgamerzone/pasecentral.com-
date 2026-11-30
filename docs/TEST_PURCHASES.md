@@ -32,3 +32,7 @@ Propietario identifica sus tres únicas compras confirmadas/boletas1,2,3 como pr
 Aplicar017 con respaldo cifrado y transacción; verificar filas previas iguales al retirar columna nuevafalse para comparar. Publicar cambios autorizados, luego clasificar únicamente las3compras exactas identificadas mediante execute y actor global. Comparar nuevamente pagos, caja, tickets y resto de orden para probar que solo cambió is_test y se agregó auditoría. Si hay discrepancia, transacción se revierte. Revertir clasificación usa el mismo comando confalse; no borrar historial financiero.
 
 Durante esta tarea el takeover de Wompi seguía pendiente: no se hicieron llamadas CUA ni se modificó su configuración. La configuración de Carnavaleando permanece pendiente por separado.
+
+## Decisión del propietario: mantener en desarrollo
+
+El propietario eligió expresamente Dejarlo en desarrollo al solicitar publicación/migración/clasificación. No se aplicó017 a producción, no se publicaron estos cambios ni se modificaron las tres compras identificadas. Código local conservado en rama codex/test-purchase-classification (commitb20ba0e); main local vuelve a la referencia publicada para evitar inclusión accidental en otro despliegue. Pruebas se ejecutaron en PostgreSQL embebido aislado. Base conectada de desarrollo no migrada en esta tarea. No se afirma servidor LAN iniciado ni opción disponible en producción.

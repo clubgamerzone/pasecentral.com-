@@ -48,3 +48,5 @@ Límites: datos declarados/voluntarios no equivalen a un censo verificado, no se
 ## Entrega verificada
 
 Código `f6f9fe4` publicado Ready en Vercel (`ANdUbW6Qgby9XQT14Lm4dP41LBbW`) en el dominio de staging existente. Migración 007 aplicada a Supabase; agregados, roles/privacidad SQL y preservación de identidad/invitaciones comprobados sin insertar eventos/ventas. En Chrome, sesión administrativa existente verificó Vista general/Reportes, filtros y respuesta del servidor en cero; acceso anónimo /api/analytics devuelve 401. Evidencia privada `.local/verification/analytics-connected-overview.png`. La descarga CSV conectada fue cancelada por Chrome durante automatización: no se afirma archivo descargado en cloud; descarga/encabezados/cache privado verificados en E2E local. 71 Vitest, 11 E2E, lint/tipos/build pasaron. Wompi continúa sandbox; datos ficticios solo en pruebas locales.
+
+Ventas netas estimadas tras Wompi (2026-11-30, desarrollo): primera tarjeta y CSV de resumen; bruto menos devoluciones menos cargos estimados por transaccion exitosa (2,65 % + 700 + IVA19 % sobre comision). No reemplaza net_cop ni conciliacion. Guia y fuentes: docs/NET_SALES_WOMPI.md.

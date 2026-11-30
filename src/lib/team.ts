@@ -1,4 +1,5 @@
 import type { Tx } from "./db";
+import { ownerId } from "./owner";
 import { admin, audit, fail, one, permit, type Actor } from "./service";
 import type { Command } from "./validation";
 export async function updateTeam(
@@ -30,6 +31,9 @@ export async function updateTeam(
       "Un administrador de evento no puede editar un administrador global",
       403,
     );
+  const principal = await ownerId(tx);
+  if (c.user_id === principal && actor.id !== principal)
+    fail("Solo el propietario puede editar su cuenta principal", 403);
   const assignments = [...c.assignments].sort((a, b) =>
     a.event_id.localeCompare(b.event_id),
   );
@@ -48,6 +52,8 @@ export async function updateTeam(
         .count <= 1
     )
       fail("No puedes retirar al último administrador global", 409);
+    if (c.user_id === principal)
+      fail("No se puede retirar el permiso de la cuenta principal", 409);
     await tx.query("DELETE FROM platform_admins WHERE user_id=$1", [c.user_id]);
   } else if (c.platform_admin === true) {
     await tx.query(

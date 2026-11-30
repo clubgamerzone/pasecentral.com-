@@ -27,3 +27,11 @@ Comparación ficticia privada en `.local/ticket-quality/`: antes/después PNG y 
 -Lint/tipos/build aprobados. PDFs antes/después renderizados y comparación visual revisada. No hay ensayo físico nuevo de impresión o Honeywell.
 
 Estado: local, sin commit/push/despliegue de esta corrección. Producción conserva b1964de hasta publicación explícita. No se debe anunciar a compradores que sus adjuntos existentes cambiaron.
+
+## Publicación verificada — 2026-11-28
+
+Publicado en https://pasecentral.app mediante commit785a89f7b14c6a83b32698441ddec3665a3c53b1; Vercel success, despliegueAyNhdpENGpHXbRgkDd7eoWe3DDMZ. El estado «local» anterior describe la entrega previa a la autorización.
+
+Se verificó la misma compra confirmada existente antes/después: imagen560×640→2240×2560 y PDF con imagen2240×2560; identificadores y credencial QR idénticos, raster térmico idéntico, misma cantidad de páginas. No se crearon compras/cuentas ni se enviaron mensajes. Consultas SQL solo lectura para localizar el documento y acceso protegido normal de la API, sin guardar enlaces/credenciales en documentación. Evidencia privada no sensible .local/ticket-quality-live/verified.json. No hubo ensayo físico adicional.
+
+Las entradas compradas antes del despliegue obtienen la nueva imagen al abrir su documento o descargar nuevamente el PDF; QR y serial siguen válidos. Archivos ya descargados, impresiones previas, adjuntos recibidos y payloads congelados para reintento no se reemplazan automáticamente. Constancia posterior al despliegue guardada localmente para no iniciar otro despliegue únicamente documental.

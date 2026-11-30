@@ -51,6 +51,7 @@ import { MoneyInput } from "./enhanced-fields";
 import { genders, ageBands } from "@/lib/demographics";
 import { TicketWallet, Organizations } from "./ticket-wallet";
 import { OrganizationPayments } from "./organization-payments";
+import { OwnerMaintenance } from "./owner-maintenance";
 import { Preprints } from "./preprints";
 import { landingPage } from "@/lib/landing-page";
 import { purchaseReturn } from "@/lib/purchase-return";
@@ -458,6 +459,8 @@ export function App() {
     screen = <TicketWallet />;
   else if (path.startsWith("/account/orders/"))
     screen = <Orders customer orderId={path.split("/")[3]} />;
+  else if (path === "/admin/maintenance" && data.owner_maintenance)
+    screen = <OwnerMaintenance />;
   else if (path === "/admin" && manage) screen = <Dashboard />;
   else if (path === "/admin/events" && manage) screen = <Catalog admin />;
   else if (path.startsWith("/admin/events/") && manage)
@@ -530,6 +533,17 @@ export function App() {
                 ))}
               </nav>
             </>
+          )}
+          {data.owner_maintenance && (
+            <nav className="nav">
+              <Link
+                href="/admin/maintenance"
+                className={path === "/admin/maintenance" ? "active" : ""}
+              >
+                <ShieldCheck />
+                Mantenimiento
+              </Link>
+            </nav>
           )}
           <div className="nav-label">Descubre y disfruta</div>
           {data.organizations.length > 0 && (
@@ -956,6 +970,7 @@ export function Catalog({ admin = false }: { admin?: boolean }) {
   const [query, setQuery] = useState("");
   const events = data.events.filter(
     (e) =>
+      !e.archived_at &&
       (admin
         ? data.permissions.manage.includes(e.id)
         : e.status === "published") &&
@@ -1013,7 +1028,10 @@ export function Catalog({ admin = false }: { admin?: boolean }) {
             .filter(
               (p) =>
                 data.types.some(
-                  (t) => t.id === p.ticket_type_id && t.event_id === e.id,
+                  (t) =>
+                    t.id === p.ticket_type_id &&
+                    t.event_id === e.id &&
+                    t.active,
                 ) &&
                 ["web", "both"].includes(p.channel) &&
                 p.active &&
