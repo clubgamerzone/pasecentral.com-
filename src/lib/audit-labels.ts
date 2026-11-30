@@ -2,6 +2,11 @@ export const auditOperations: Record<
   string,
   { label: string; description: string }
 > = {
+  payment_customer_limit_review: {
+    label: "Pago aprobado pendiente por limite de boletas",
+    description:
+      "El pago permanece registrado, pero no se emiten boletas porque la cuenta superaria el maximo del evento. Requiere revision administrativa.",
+  },
   owner_delete_order: {
     label: "Venta individual eliminada",
     description:

@@ -66,6 +66,22 @@ export function EventPurchase({ slug }: { slug: string }) {
       (s, { t, p }) => s + (p?.price_cop ?? 0) * (quantities[t.id] ?? 0),
       0,
     );
+  const selectedQuantity = Object.values(saleQuantities).reduce(
+    (n, q) => n + q,
+    0,
+  );
+  const usage = data.purchase_usage?.find((u: Row) => u.event_id === e.id);
+  const remaining =
+    e.max_active_tickets_per_user == null
+      ? Infinity
+      : Math.max(
+          0,
+          e.max_active_tickets_per_user -
+            (usage?.active ?? 0) -
+            (usage?.reserved ?? 0),
+        );
+  const allowance = Math.min(e.max_tickets_per_order ?? Infinity, remaining);
+  const limitExceeded = selectedQuantity > allowance;
   return (
     <>
       <div className="buttons" style={{ marginBottom: 22 }}>
@@ -128,6 +144,33 @@ export function EventPurchase({ slug }: { slug: string }) {
               : "Evento para todas las edades."}{" "}
             Revisa las condiciones del evento.
           </p>
+          {(e.max_tickets_per_order != null ||
+            e.max_active_tickets_per_user != null) && (
+            <p className="notice">
+              {e.max_tickets_per_order != null && (
+                <>Máximo {e.max_tickets_per_order} boletas por compra. </>
+              )}
+              {e.max_active_tickets_per_user != null && (
+                <>
+                  Máximo {e.max_active_tickets_per_user} boletas activas por
+                  usuario en este evento.{" "}
+                  {data.actor && (
+                    <>
+                      Tienes {usage?.active ?? 0} vigentes y{" "}
+                      {usage?.reserved ?? 0} reservadas; puedes agregar hasta{" "}
+                      {remaining}.
+                    </>
+                  )}
+                </>
+              )}
+            </p>
+          )}
+          {limitExceeded && (
+            <p className="notice danger" role="alert">
+              Reduce la cantidad seleccionada para cumplir los límites de este
+              evento.
+            </p>
+          )}
           {prices.length === 0 && (
             <p className="notice" role="status">
               No hay entradas con precio vigente para este canal.
@@ -155,7 +198,15 @@ export function EventPurchase({ slug }: { slug: string }) {
                 }
               >
                 {Array.from({ length: 21 }, (_, n) => (
-                  <option key={n} value={n}>
+                  <option
+                    key={n}
+                    value={n}
+                    disabled={
+                      n > 0 &&
+                      selectedQuantity - (saleQuantities[t.id] ?? 0) + n >
+                        allowance
+                    }
+                  >
                     {n}
                   </option>
                 ))}
@@ -306,7 +357,9 @@ export function EventPurchase({ slug }: { slug: string }) {
                 className="btn primary"
                 style={{ width: "100%", marginTop: 22 }}
                 disabled={
-                  busy || !Object.values(saleQuantities).some((n) => n > 0)
+                  busy ||
+                  limitExceeded ||
+                  !Object.values(saleQuantities).some((n) => n > 0)
                 }
               >
                 <Ticket />
@@ -394,7 +447,7 @@ export function Checkout({ orderId }: { orderId: string | null }) {
             : confirmed
               ? "Consulta y descarga cada QR desde tus entradas."
               : o.status === "needs_review"
-                ? "El pago llegó después del vencimiento y requiere atención del organizador. Esta orden no autoriza el ingreso."
+                ? "El pago requiere atención del organizador antes de emitir las entradas. Esta orden no autoriza el ingreso."
                 : expired
                   ? "Vuelve al evento para crear una nueva reserva. Si pagaste, espera la verificación del proveedor."
                   : "El estado se consulta al servidor. El regreso desde Wompi no confirma por sí mismo una compra."}

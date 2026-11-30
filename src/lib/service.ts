@@ -1,3 +1,4 @@
+import { enforceOrderLimit, enforceAccountLimit } from "./purchase-limits";
 import { randomUUID } from "node:crypto";
 import type { DB, Tx, Row } from "./db";
 import { hash, token, encrypt, decrypt } from "./crypto";
@@ -314,6 +315,9 @@ export async function createOrder(
   if (e.archived_at || e.status !== "published")
     fail("Este evento no tiene ventas abiertas");
   await expire(tx, e.id);
+  const requestedQuantity = c.items.reduce((n, i) => n + i.quantity, 0);
+  enforceOrderLimit(e, requestedQuantity);
+  await enforceAccountLimit(tx, e, web ? a.id : null, requestedQuantity);
   await enough(tx, e, c.items, preprint?.id);
   const channel = web ? "web" : complimentary ? "complimentary" : "box_office";
   if (
@@ -556,6 +560,21 @@ export async function settle(
     await tx.query("UPDATE orders SET status='needs_review' WHERE id=$1", [
       o.id,
     ]);
+    return { status: "needs_review" };
+  }
+  try {
+    const quantity = await one(
+      tx,
+      "SELECT coalesce(sum(quantity),0)::int AS n FROM order_items WHERE order_id=$1",
+      [o.id],
+    );
+    await enforceAccountLimit(tx, e, o.buyer_user_id, quantity.n, o.id);
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    await tx.query("UPDATE orders SET status='needs_review' WHERE id=$1", [
+      o.id,
+    ]);
+    await audit(tx, null, "payment_customer_limit_review", "order", o.id);
     return { status: "needs_review" };
   }
   await tx.query(

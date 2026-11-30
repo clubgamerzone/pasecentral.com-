@@ -1,3 +1,4 @@
+import { enforceAccountLimit } from "./purchase-limits";
 import type { DB, Tx, Row } from "./db";
 import { ownerId } from "./owner";
 import { one, fail, audit, type Actor } from "./service";
@@ -176,6 +177,21 @@ export async function resolveTransfer(
       ))
   )
     fail("El regalo venció o contiene entradas que ya no están vigentes", 409);
+  if (accept) {
+    for (const eventId of new Set(tickets.map((t) => t.event_id))) {
+      const event = await one(tx, "SELECT * FROM events WHERE id=$1", [
+        eventId,
+      ]);
+      await enforceAccountLimit(
+        tx,
+        event,
+        a.id,
+        tickets.filter(
+          (t) => t.event_id === eventId && t.owner_user_id !== a.id,
+        ).length,
+      );
+    }
+  }
   const status = expired
     ? "expired"
     : cancel

@@ -1,3 +1,4 @@
+import { purchaseUsageForState } from "./purchase-limits";
 import type { DB, Row, Tx } from "./db";
 import { isOwner } from "./owner";
 import { admin, type Actor } from "./service";
@@ -257,6 +258,13 @@ export async function state(db: DB, a: Actor | null) {
       environment: appEnvironment(),
       actor: a,
       owner_maintenance: await isOwner(tx, a),
+      purchase_usage: a
+        ? await purchaseUsageForState(
+            tx,
+            a.id,
+            events.map((e) => e.id),
+          )
+        : [],
       profile,
       invitations,
       pending_invitation: await (
