@@ -234,6 +234,7 @@ export function PaperTickets({
                 [0, 1].map((part) => (
                   <div className="ticket-screen-half" key={part}>
                     <img
+                      loading="lazy"
                       src={t.layout?.image}
                       alt={
                         part
@@ -252,6 +253,7 @@ export function PaperTickets({
               ) : (
                 <img
                   style={imageStyle}
+                  loading="lazy"
                   src={t.layout?.image}
                   alt={`Boleta ${t.visible_number} · ${event.title} · ${t.type_name} · ${t.status}`}
                 />
@@ -342,6 +344,7 @@ export function PaperTickets({
                   data-part={part}
                 >
                   <img
+                    loading="lazy"
                     src={t.layout?.image}
                     alt={
                       part

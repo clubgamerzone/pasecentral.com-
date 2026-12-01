@@ -5,6 +5,7 @@ import { execute, rateLimit } from "@/lib/service";
 import { originCheck, jsonBody, errorResponse } from "@/lib/http";
 import { demoMode } from "@/lib/config";
 import { deliver } from "@/lib/delivery";
+export const maxDuration = 60;
 export async function POST(req: Request) {
   try {
     originCheck(req);

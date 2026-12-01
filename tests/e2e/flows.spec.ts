@@ -392,7 +392,8 @@ test("taquilla vende, descarga PDF, acceso admite una sola vez y caja cierra", a
       const body = request.postDataJSON();
       if (["print_request", "print_batch_request"].includes(body.action))
         printRegistrations.push(body.action);
-      if (body.action === "print_result") browserResults.push(body.status);
+      if (["print_result", "print_results"].includes(body.action))
+        browserResults.push(body.status);
     }
   });
   const printButton = page.getByRole("button", { name: /^Imprimir / });

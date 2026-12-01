@@ -549,6 +549,9 @@ export function Tickets({
     [printJobs, setPrintJobs] = useState<Row[]>([]),
     [printSource, setPrintSource] = useState<"browser" | "qz">("browser"),
     [resolvingPrint, setResolvingPrint] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [preparing, setPreparing] = useState({ loaded: 0, total: 0 });
+  const [loadEpoch, setLoadEpoch] = useState(0);
   const [selectedTicketIds, setSelectedTicketIds] = useState<string[] | null>(
     null,
   );
@@ -571,34 +574,103 @@ export function Tickets({
     });
   }
   useEffect(() => {
-    let active = true;
-    fetch(preprinted ? "/api/preprints" : "/api/tickets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...(preprinted ? { batch_id: orderId } : { order_id: orderId }),
-        owner_only: ownedOnly,
-        share: location.hash.slice(1) || undefined,
-        format: "json",
-      }),
-    })
-      .then(async (r) => {
-        const b = await r.json();
-        if (!r.ok) throw new Error(b.error);
-        if (active) {
-          setDoc(b);
-          setSelectedTicketIds(null);
-        }
-      })
-      .catch((e) => {
-        if (active) setError(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [orderId, preprinted, ownedOnly]);
+    const controller = new AbortController();
+    void (async () => {
+      setError("");
+      setDoc(null);
+      setPreparing({ loaded: 0, total: 0 });
+      let after = 0;
+      const collected: Row[] = [];
+      try {
+        do {
+          const timeout = setTimeout(() => controller.abort(), 45000);
+          let b: Row;
+          try {
+            const response = await fetch(
+              preprinted ? "/api/preprints" : "/api/tickets",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
+                body: JSON.stringify({
+                  ...(preprinted
+                    ? { batch_id: orderId, after_sequence: after, limit: 5 }
+                    : { order_id: orderId, after_sequence: after, limit: 5 }),
+                  owner_only: ownedOnly,
+                  share: location.hash.slice(1) || undefined,
+                  format: "json",
+                }),
+              },
+            );
+            if (!response.ok) {
+              const failure = await response.json().catch(() => ({
+                error: `No se pudieron preparar las boletas (${response.status}). Reintenta.`,
+              }));
+              throw new Error(failure.error);
+            }
+            b = await response.json();
+          } finally {
+            clearTimeout(timeout);
+          }
+          if (controller.signal.aborted) return;
+          collected.push(...b.tickets);
+          setPreparing({
+            loaded: collected.length,
+            total: b.total_pending ?? b.total_tickets ?? collected.length,
+          });
+          if (!b.has_more) {
+            setDoc({ ...b, tickets: collected });
+            setSelectedTicketIds(null);
+            return;
+          }
+          if (
+            !Number.isInteger(b.next_after_sequence) ||
+            b.next_after_sequence <= after
+          )
+            throw new Error(
+              "La preparación no avanzó. Actualiza el lote e inténtalo de nuevo.",
+            );
+          after = b.next_after_sequence;
+        } while (true);
+      } catch (e) {
+        if (!controller.signal.aborted) setError((e as Error).message);
+        else if (controller.signal.reason?.name === "AbortError")
+          setError(
+            "La preparación tardó demasiado. Reintenta la carga del lote.",
+          );
+      }
+    })();
+    return () => controller.abort("unmounted");
+  }, [orderId, preprinted, ownedOnly, loadEpoch]);
   async function pdf() {
+    if (downloading) return;
+    setDownloading(true);
     try {
+      if (doc && (preprinted || doc.tickets.length > 5)) {
+        const { PDFDocument } = await import("pdf-lib");
+        const pdf = await PDFDocument.create();
+        for (const t of doc.tickets) {
+          const image = await pdf.embedPng(t.layout.image);
+          const page = pdf.addPage([(70 * 72) / 25.4, (80 * 72) / 25.4]);
+          page.drawImage(image, {
+            x: 0,
+            y: 0,
+            width: page.getWidth(),
+            height: page.getHeight(),
+          });
+        }
+        const url = URL.createObjectURL(
+          new Blob([new Uint8Array(await pdf.save())], {
+            type: "application/pdf",
+          }),
+        );
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "boletas-sin-activar.pdf";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
       const res = await request("pdf");
       if (!res.ok) throw new Error((await res.json()).error);
       const url = URL.createObjectURL(await res.blob());
@@ -609,6 +681,8 @@ export function Tickets({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       notify((e as Error).message, true);
+    } finally {
+      setDownloading(false);
     }
   }
   async function print(qz = false) {
@@ -644,20 +718,18 @@ export function Tickets({
           doc.event,
           printSettings,
         );
-        for (const job of jobs) {
-          const result = await run(
-            {
-              action: preprinted ? "preprint_print_result" : "print_result",
-              job_id: job.job_id,
-              status: "submitted",
-            },
-            "",
+        const result = await run(
+          {
+            action: preprinted ? "preprint_print_results" : "print_results",
+            job_ids: jobs.map((j) => j.job_id),
+            status: "submitted",
+          },
+          "",
+        );
+        if (!result)
+          throw new Error(
+            "No se pudo registrar el envío a QZ Tray. Verifica el papel antes de reintentar.",
           );
-          if (!result)
-            throw new Error(
-              "No se pudo registrar el envío a QZ Tray. Revisa el trabajo antes de reintentar.",
-            );
-        }
         setPrintJobs(jobs);
         notify("Trabajo enviado a QZ Tray. Falta verificar el papel.");
       } else {
@@ -668,11 +740,11 @@ export function Tickets({
         );
       }
     } catch (e) {
-      for (const job of jobs)
+      if (jobs.length)
         await run(
           {
-            action: preprinted ? "preprint_print_result" : "print_result",
-            job_id: job.job_id,
+            action: preprinted ? "preprint_print_results" : "print_results",
+            job_ids: jobs.map((j) => j.job_id),
             status: "failed",
           },
           "",
@@ -687,7 +759,12 @@ export function Tickets({
     return (
       <>
         <Heading title={preprinted ? "Boletas preimpresas" : "Tus entradas"} />
-        <div className="notice error">{error}</div>
+        <div className="notice error" role="alert">
+          {error}
+        </div>
+        <button className="btn" onClick={() => setLoadEpoch((v) => v + 1)}>
+          Reintentar preparación
+        </button>
         <Link
           href={preprinted ? "/box-office/preprints" : "/account/tickets"}
           className="btn"
@@ -696,7 +773,16 @@ export function Tickets({
         </Link>
       </>
     );
-  if (!doc) return <Empty>Preparando tus entradas…</Empty>;
+  if (!doc)
+    return (
+      <div role="status">
+        <Empty>
+          {preprinted
+            ? `Preparando boletas: ${preparing.loaded} de ${preparing.total || "…"}`
+            : "Preparando tus entradas…"}
+        </Empty>
+      </div>
+    );
   if (!doc.tickets.length)
     return (
       <>
@@ -868,9 +954,9 @@ export function Tickets({
         </section>
       )}
       <div className="buttons">
-        <button className="btn primary" onClick={pdf}>
+        <button className="btn primary" onClick={pdf} disabled={downloading}>
           <Download />
-          Descargar PDF
+          {downloading ? "Preparando PDF…" : "Descargar PDF"}
         </button>
         {canPrint && (
           <>
@@ -939,22 +1025,18 @@ export function Tickets({
                     return;
                   setResolvingPrint(true);
                   try {
-                    for (const job of printJobs) {
-                      const result = await run(
-                        {
-                          action: preprinted
-                            ? "preprint_print_result"
-                            : "print_result",
-                          job_id: job.job_id,
-                          status,
-                        },
-                        "",
-                      );
-                      if (!result) return;
-                      setPrintJobs((current) =>
-                        current.filter((j) => j.job_id !== job.job_id),
-                      );
-                    }
+                    const result = await run(
+                      {
+                        action: preprinted
+                          ? "preprint_print_results"
+                          : "print_results",
+                        job_ids: printJobs.map((j) => j.job_id),
+                        status,
+                      },
+                      "",
+                    );
+                    if (!result) return;
+                    setPrintJobs([]);
                     notify(
                       status === "confirmed"
                         ? "Impresión física verificada."

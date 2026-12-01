@@ -104,6 +104,11 @@ export const auditOperations: Record<
     description:
       "El gestor asignó o reasignó un lote a personal autorizado de taquilla.",
   },
+  preprint_batch_activated: {
+    label: "Lote preimpreso vendido y activado",
+    description:
+      "Confirmó un cobro y activó las boletas seleccionadas en una sola transacción, conservando sus QR.",
+  },
   preprint_activated: {
     label: "Boleta preimpresa vendida y activada",
     description:
@@ -118,6 +123,16 @@ export const auditOperations: Record<
     label: "Impresión de preimpresas solicitada",
     description:
       "Registró una solicitud de impresión del inventario sin activar. No prueba salida física.",
+  },
+  print_results: {
+    label: "Resultado de impresión de entradas",
+    description:
+      "El operador registró el envío o verificación de varios trabajos propios, sin modificar la venta o validar ingreso.",
+  },
+  preprint_print_results: {
+    label: "Resultado de impresión del lote",
+    description:
+      "El operador registró el envío o la verificación física de varios trabajos propios, sin activar ni vender las boletas.",
   },
   preprint_print_result: {
     label: "Resultado de impresión de preimpresas",

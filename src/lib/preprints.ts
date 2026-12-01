@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { preprintOrderSize } from "./preprint-sale";
+import { createHash, randomUUID } from "node:crypto";
 import type { DB, Tx, Row } from "./db";
 import {
   audit,
@@ -158,6 +159,132 @@ export async function preprintCommand(
       assigned_to: c.assigned_to,
     });
     return { batch_id: batch.id };
+  }
+  if (c.action === "preprint_activate_selection") {
+    const event = await lockEvent(tx, c.event_id);
+    const batch = await one(
+      tx,
+      "SELECT * FROM preprint_batches WHERE id=$1 AND event_id=$2 FOR UPDATE",
+      [c.batch_id, c.event_id],
+    );
+    await allowed(tx, a, batch);
+    const selected = (
+      await tx.query(
+        `${lookupSql} WHERE p.batch_id=$1 AND p.id=ANY($2::uuid[]) ORDER BY p.id FOR UPDATE OF p`,
+        [batch.id, c.ticket_ids],
+      )
+    ).rows;
+    if (selected.length !== c.ticket_ids.length)
+      fail("Hay boletas que no pertenecen a este lote", 409);
+    const prior = (
+      await tx.query(
+        "SELECT actor_id,entity_id,safe_metadata FROM audit_logs WHERE action='preprint_batch_activated' AND safe_metadata->>'request_key'=$1",
+        [c.idempotency_key],
+      )
+    ).rows[0];
+    if (prior) {
+      const m = prior.safe_metadata;
+      if (
+        prior.actor_id !== a.id ||
+        prior.entity_id !== batch.id ||
+        m.ticket_ids.length !== selected.length ||
+        m.ticket_ids.some((id: string) => !c.ticket_ids.includes(id))
+      )
+        fail("Solicitud de venta ya utilizada", 409);
+      if (
+        (
+          await tx.query("SELECT id FROM orders WHERE id=ANY($1::uuid[])", [
+            m.order_ids,
+          ])
+        ).rows.length !== m.order_ids.length
+      )
+        fail(
+          "Esta operación fue retirada; revisa su historial y no vuelvas a cobrarla",
+          410,
+        );
+      return {
+        order_id: m.order_ids[0],
+        order_ids: m.order_ids,
+        quantity: selected.length,
+        already_processed: true,
+      };
+    }
+    if (selected.some((p) => p.status !== "stock"))
+      fail(
+        "Una boleta ya fue activada o está desactivada. Actualiza el inventario; no vuelvas a cobrarla.",
+        409,
+      );
+    selected.sort((a, b) => a.event_sequence - b.event_sequence);
+    const size = preprintOrderSize(
+        event.max_tickets_per_order,
+        batch.unit_price_cop,
+      ),
+      chunks: Row[][] = [];
+    for (let i = 0; i < selected.length; i += size)
+      chunks.push(selected.slice(i, i + size));
+    const keys = chunks.map((_, index) => {
+      if (!index) return c.idempotency_key;
+      const bytes = createHash("sha256")
+        .update(`preprint-sale:${c.idempotency_key}:${index}`)
+        .digest()
+        .subarray(0, 16);
+      bytes[6] = (bytes[6] & 15) | 80;
+      bytes[8] = (bytes[8] & 63) | 128;
+      const hex = bytes.toString("hex");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    });
+    if (
+      (
+        await tx.query(
+          "SELECT 1 FROM orders WHERE idempotency_key=ANY($1::uuid[]) LIMIT 1",
+          [keys],
+        )
+      ).rows.length
+    )
+      fail("Solicitud de venta ya utilizada", 409);
+    const orderIds: string[] = [];
+    for (let index = 0; index < chunks.length; index++) {
+      const part = chunks[index],
+        ids = part.map((p) => p.id);
+      await tx.query("SELECT set_config('app.preprint_activations',$1,true)", [
+        "{" + ids.join(",") + "}",
+      ]);
+      const sale: Extract<Command, { action: "sell" }> = {
+        action: "sell",
+        event_id: c.event_id,
+        items: [
+          { ticket_type_id: batch.ticket_type_id, quantity: part.length },
+        ],
+        method: c.method,
+        reference: c.reference,
+        verified: c.verified,
+        idempotency_key: keys[index],
+        demographics_consent: false,
+      };
+      const result = await createOrder(tx, a, sale, {
+        ...batch,
+        records: part,
+      });
+      orderIds.push(result.order_id);
+      await tx.query(
+        `UPDATE preprinted_tickets p SET status='activated',activated_ticket_id=t.id,activated_by=$2,activated_at=now()
+        FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$3 AND p.id=ANY($1::uuid[]) AND t.credential_hash=p.credential_hash`,
+        [ids, a.id, result.order_id],
+      );
+    }
+    await audit(tx, a, "preprint_batch_activated", "preprint_batch", batch.id, {
+      request_key: c.idempotency_key,
+      order_id: orderIds[0],
+      order_ids: orderIds,
+      quantity: selected.length,
+      total_cop: selected.length * batch.unit_price_cop,
+      ticket_ids: c.ticket_ids,
+    });
+    return {
+      order_id: orderIds[0],
+      order_ids: orderIds,
+      quantity: selected.length,
+    };
   }
   if (c.action === "preprint_lookup" || c.action === "preprint_activate") {
     const initial = await one(tx, `${lookupSql} WHERE p.credential_hash=$1`, [
@@ -324,16 +451,20 @@ export async function preprintCommand(
       fail("Boletas no encontradas", 404);
     for (const event of [...new Set(rows.map((p) => p.event_id))].sort())
       await lockEvent(tx, event);
-    for (const row of rows) {
-      const p = await one(tx, `${lookupSql} WHERE p.id=$1 FOR UPDATE OF p,b`, [
-        row.id,
-      ]);
-      await allowed(tx, a, p);
-      if (p.status !== "stock")
-        fail(
-          "Solo puedes imprimir boletas sin activar. Las vendidas se reimprimen desde su orden",
-        );
-    }
+    const locked = (
+      await tx.query(
+        `${lookupSql} WHERE p.id=ANY($1::uuid[]) ORDER BY p.event_id,p.id FOR UPDATE OF p,b`,
+        [c.ticket_ids],
+      )
+    ).rows;
+    for (const batch of [
+      ...new Map(locked.map((p) => [p.batch_id, p])).values(),
+    ])
+      await allowed(tx, a, batch);
+    if (locked.some((p) => p.status !== "stock"))
+      fail(
+        "Solo puedes imprimir boletas sin activar. Las vendidas se reimprimen desde su orden",
+      );
     const jobs = (
       await tx.query(
         `INSERT INTO preprint_print_jobs(preprinted_ticket_id,operator_id,status,is_reprint,visible_number)
@@ -351,6 +482,41 @@ export async function preprintCommand(
       { quantity: jobs.length },
     );
     return { jobs };
+  }
+  if (c.action === "preprint_print_results") {
+    const jobs = (
+      await tx.query(
+        "SELECT j.id,j.status,p.event_id FROM preprint_print_jobs j JOIN preprinted_tickets p ON p.id=j.preprinted_ticket_id WHERE j.id=ANY($1::uuid[]) AND j.operator_id=$2 ORDER BY j.id FOR UPDATE OF j",
+        [c.job_ids, a.id],
+      )
+    ).rows;
+    if (jobs.length !== c.job_ids.length)
+      fail("Hay trabajos de impresión que no pertenecen a tu sesión", 403);
+    for (const eventId of [...new Set(jobs.map((j) => j.event_id))])
+      await permit(tx, a, eventId, "sell");
+    if (
+      jobs.some(
+        (j) =>
+          ["confirmed", "failed"].includes(j.status) && j.status !== c.status,
+      )
+    )
+      fail("Hay trabajos de impresión terminados con otro resultado", 409);
+    const changed = (
+      await tx.query(
+        "UPDATE preprint_print_jobs SET status=$2 WHERE id=ANY($1::uuid[]) AND status<>$2 RETURNING id",
+        [c.job_ids, c.status],
+      )
+    ).rows;
+    if (changed.length)
+      await audit(
+        tx,
+        a,
+        "preprint_print_results",
+        "preprint_print_job",
+        jobs[0].id,
+        { quantity: changed.length, status: c.status, job_ids: c.job_ids },
+      );
+    return { quantity: jobs.length };
   }
   if (c.action === "preprint_print_result") {
     const j = await one(
@@ -371,7 +537,12 @@ export async function preprintCommand(
   return fail("Operación de preimpresión desconocida");
 }
 
-export async function preprintInventory(db: DB, a: Actor, eventId: string) {
+export async function preprintInventory(
+  db: DB,
+  a: Actor,
+  eventId: string,
+  batchId?: string,
+) {
   return db.transaction(async (tx) => {
     await permit(tx, a, eventId, "sell");
     const manager = await can(tx, a, eventId, "manage");
@@ -392,8 +563,8 @@ export async function preprintInventory(db: DB, a: Actor, eventId: string) {
         `SELECT p.id,p.batch_id,p.event_sequence,p.visible_number,p.status,p.activated_at,p.blocked_at,
       t.status AS ticket_status,r.name AS activated_name FROM preprinted_tickets p JOIN preprint_batches b ON b.id=p.batch_id
       LEFT JOIN tickets t ON t.id=p.activated_ticket_id LEFT JOIN profiles r ON r.id=p.activated_by
-      WHERE b.event_id=$1 AND ($2::boolean OR b.assigned_to IS NULL OR b.assigned_to=$3) ORDER BY p.event_sequence DESC LIMIT 1000`,
-        [eventId, manager, a.id],
+      WHERE b.event_id=$1 AND ($2::boolean OR b.assigned_to IS NULL OR b.assigned_to=$3) AND ($4::uuid IS NULL OR b.id=$4) ORDER BY p.event_sequence DESC LIMIT 1000`,
+        [eventId, manager, a.id, batchId ?? null],
       )
     ).rows;
     const sellers = manager
@@ -409,7 +580,12 @@ export async function preprintInventory(db: DB, a: Actor, eventId: string) {
     return { batches, tickets, sellers, manager };
   });
 }
-export async function preprintDocument(db: DB, a: Actor, batchId: string) {
+export async function preprintDocument(
+  db: DB,
+  a: Actor,
+  batchId: string,
+  page?: { after: number; limit: number },
+) {
   return db.transaction(async (tx) => {
     const b = await one(tx, "SELECT * FROM preprint_batches WHERE id=$1", [
       batchId,
@@ -430,8 +606,8 @@ export async function preprintDocument(db: DB, a: Actor, batchId: string) {
     }
     const tickets = (
       await tx.query(
-        "SELECT * FROM preprinted_tickets WHERE batch_id=$1 AND status='stock' ORDER BY event_sequence",
-        [b.id],
+        "SELECT * FROM preprinted_tickets WHERE batch_id=$1 AND status='stock' AND event_sequence>$2 ORDER BY event_sequence LIMIT $3",
+        [b.id, page?.after ?? 0, page ? page.limit + 1 : 101],
       )
     ).rows.map((p) => ({
       ...safe({
@@ -446,7 +622,19 @@ export async function preprintDocument(db: DB, a: Actor, batchId: string) {
       security_serial: p.security_serial,
       credential: `pc:${decrypt(p.credential_encrypted)}`,
     }));
+    const hasMore = !!page && tickets.length > page.limit;
+    if (hasMore) tickets.pop();
+    const total = (
+      await one(
+        tx,
+        "SELECT count(*)::int AS n FROM preprinted_tickets WHERE batch_id=$1 AND status='stock'",
+        [b.id],
+      )
+    ).n;
     return {
+      total_pending: total,
+      has_more: hasMore,
+      next_after_sequence: hasMore ? tickets.at(-1)!.event_sequence : null,
       event,
       tickets,
       order: { id: b.id, status: "preprinted", total_cop: 0, buyer_name: null },

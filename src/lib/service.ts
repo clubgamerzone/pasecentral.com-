@@ -144,14 +144,22 @@ async function stock(
   tx: Tx,
   eventId: string,
   typeId?: string,
-  excludePreprint?: string,
+  excludePreprint?: string | string[],
 ) {
   const p: unknown[] = [eventId];
   if (typeId) p.push(typeId);
   const held = await one(
     tx,
-    "SELECT count(*)::int AS n FROM preprinted_tickets WHERE event_id=$1 AND status='stock' AND ($2::uuid IS NULL OR ticket_type_id=$2) AND ($3::uuid IS NULL OR id<>$3)",
-    [eventId, typeId ?? null, excludePreprint ?? null],
+    "SELECT count(*)::int AS n FROM preprinted_tickets WHERE event_id=$1 AND status='stock' AND ($2::uuid IS NULL OR ticket_type_id=$2) AND NOT(id=ANY($3::uuid[]))",
+    [
+      eventId,
+      typeId ?? null,
+      Array.isArray(excludePreprint)
+        ? excludePreprint
+        : excludePreprint
+          ? [excludePreprint]
+          : [],
+    ],
   );
   return (
     held.n +
@@ -171,7 +179,7 @@ export async function enough(
   tx: Tx,
   e: Row,
   items: { ticket_type_id: string; quantity: number }[],
-  excludePreprint?: string,
+  excludePreprint?: string | string[],
 ) {
   const total = items.reduce((sum, x) => sum + x.quantity, 0);
   if (new Set(items.map((x) => x.ticket_type_id)).size !== items.length)
@@ -222,37 +230,49 @@ async function issue(tx: Tx, o: Row, e: Row, preprint?: Row) {
       [o.id],
     )
   ).rows;
-  for (const i of (
-    await tx.query("SELECT * FROM order_items WHERE order_id=$1 ORDER BY id", [
-      o.id,
-    ])
-  ).rows)
-    for (let n = 0; n < i.quantity; n++) {
-      const attendee = attendeeRows.find(
-        (a) => a.order_item_id === i.id && a.ordinal === n + 1,
-      );
-      const credential = preprint
-        ? decrypt(preprint.credential_encrypted)
-        : token();
-      const num =
-        preprint?.visible_number ??
-        `PC-${String(e.id).slice(0, 8).toUpperCase()}-${String(seq).padStart(6, "0")}`;
+  if (preprint?.records) {
+    await tx.query(
+      `WITH picked AS (
+      SELECT p.*,row_number() OVER(ORDER BY event_sequence) AS ordinal FROM preprinted_tickets p WHERE p.id=ANY($1::uuid[])
+    ) INSERT INTO tickets(event_id,ticket_type_id,order_item_id,owner_user_id,event_sequence,visible_number,security_serial,credential_hash,credential_encrypted,attendee_id)
+    SELECT p.event_id,p.ticket_type_id,i.id,$3,p.event_sequence,p.visible_number,p.security_serial,p.credential_hash,p.credential_encrypted,a.id
+    FROM picked p JOIN order_items i ON i.order_id=$2 AND i.ticket_type_id=p.ticket_type_id
+    LEFT JOIN order_attendees a ON a.order_item_id=i.id AND a.ordinal=p.ordinal`,
+      [preprint.records.map((p: Row) => p.id), o.id, o.buyer_user_id],
+    );
+  } else
+    for (const i of (
       await tx.query(
-        "INSERT INTO tickets(event_id,ticket_type_id,order_item_id,owner_user_id,event_sequence,visible_number,security_serial,credential_hash,credential_encrypted,attendee_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-        [
-          e.id,
-          i.ticket_type_id,
-          i.id,
-          o.buyer_user_id,
-          preprint?.event_sequence ?? seq++,
-          num,
-          preprint?.security_serial ?? token().slice(0, 16).toUpperCase(),
-          hash(credential),
-          encrypt(credential),
-          attendee?.id ?? null,
-        ],
-      );
-    }
+        "SELECT * FROM order_items WHERE order_id=$1 ORDER BY id",
+        [o.id],
+      )
+    ).rows)
+      for (let n = 0; n < i.quantity; n++) {
+        const attendee = attendeeRows.find(
+          (a) => a.order_item_id === i.id && a.ordinal === n + 1,
+        );
+        const credential = preprint
+          ? decrypt(preprint.credential_encrypted)
+          : token();
+        const num =
+          preprint?.visible_number ??
+          `PC-${String(e.id).slice(0, 8).toUpperCase()}-${String(seq).padStart(6, "0")}`;
+        await tx.query(
+          "INSERT INTO tickets(event_id,ticket_type_id,order_item_id,owner_user_id,event_sequence,visible_number,security_serial,credential_hash,credential_encrypted,attendee_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+          [
+            e.id,
+            i.ticket_type_id,
+            i.id,
+            o.buyer_user_id,
+            preprint?.event_sequence ?? seq++,
+            num,
+            preprint?.security_serial ?? token().slice(0, 16).toUpperCase(),
+            hash(credential),
+            encrypt(credential),
+            attendee?.id ?? null,
+          ],
+        );
+      }
   await tx.query("UPDATE events SET next_sequence=$2 WHERE id=$1", [e.id, seq]);
   if (o.gift_email) {
     const { transferTickets, notifyAccount } = await import("./transfers");
@@ -288,7 +308,8 @@ async function issue(tx: Tx, o: Row, e: Row, preprint?: Row) {
   } else if (o.buyer_email)
     await tx.query("INSERT INTO delivery_jobs(order_id) VALUES($1)", [o.id]);
   await audit(tx, null, "tickets_issued", "order", o.id, {
-    quantity: preprint ? 1 : seq - e.next_sequence,
+    quantity:
+      preprint?.records?.length ?? (preprint ? 1 : seq - e.next_sequence),
   });
 }
 export async function createOrder(
@@ -354,7 +375,12 @@ export async function createOrder(
   const requestedQuantity = c.items.reduce((n, i) => n + i.quantity, 0);
   enforceOrderLimit(e, requestedQuantity);
   await enforceAccountLimit(tx, e, web ? a.id : null, requestedQuantity);
-  await enough(tx, e, c.items, preprint?.id);
+  await enough(
+    tx,
+    e,
+    c.items,
+    preprint?.records?.map((p: Row) => p.id) ?? preprint?.id,
+  );
   const channel = web ? "web" : complimentary ? "complimentary" : "box_office";
   if (
     c.action === "sell" &&
@@ -1209,10 +1235,12 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
       case "preprint_create":
       case "preprint_lookup":
       case "preprint_activate":
+      case "preprint_activate_selection":
       case "preprint_block":
       case "preprint_delete":
       case "preprint_assign":
       case "preprint_print_request":
+      case "preprint_print_results":
       case "preprint_print_result": {
         const { preprintCommand } = await import("./preprints");
         return preprintCommand(tx, a, c);
@@ -1548,6 +1576,39 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
           t.id,
         );
         return { job_id: j.id };
+      }
+      case "print_results": {
+        const jobs = (
+          await tx.query(
+            "SELECT j.id,j.status,t.event_id FROM print_jobs j JOIN tickets t ON t.id=j.ticket_id WHERE j.id=ANY($1::uuid[]) AND j.operator_id=$2 ORDER BY j.id FOR UPDATE OF j",
+            [c.job_ids, a.id],
+          )
+        ).rows;
+        if (jobs.length !== c.job_ids.length)
+          fail("Hay trabajos de impresión que no pertenecen a tu sesión", 403);
+        for (const eventId of [...new Set(jobs.map((j) => j.event_id))])
+          await permit(tx, a, eventId, "sell");
+        if (
+          jobs.some(
+            (j) =>
+              ["confirmed", "failed"].includes(j.status) &&
+              j.status !== c.status,
+          )
+        )
+          fail("Hay trabajos de impresión terminados con otro resultado", 409);
+        const changed = (
+          await tx.query(
+            "UPDATE print_jobs SET status=$2 WHERE id=ANY($1::uuid[]) AND status<>$2 RETURNING id",
+            [c.job_ids, c.status],
+          )
+        ).rows;
+        if (changed.length)
+          await audit(tx, a, "print_results", "print_job", jobs[0].id, {
+            quantity: changed.length,
+            status: c.status,
+            job_ids: c.job_ids,
+          });
+        return { quantity: jobs.length };
       }
       case "print_result": {
         const j = await one(

@@ -356,6 +356,21 @@ export const commands = z.discriminatedUnion("action", [
     idempotency_key: id,
   }),
   z.object({
+    action: z.literal("preprint_activate_selection"),
+    event_id: id,
+    batch_id: id,
+    ticket_ids: z
+      .array(id)
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length, "Boletas repetidas"),
+    method: z.enum(["cash", "transfer"]),
+    reference: z.string().trim().max(300).optional(),
+    verified: z.boolean().default(false),
+    confirmed: z.literal(true),
+    idempotency_key: id,
+  }),
+  z.object({
     action: z.literal("preprint_block"),
     event_id: id,
     batch_id: id,
@@ -385,6 +400,15 @@ export const commands = z.discriminatedUnion("action", [
       .refine((ids) => new Set(ids).size === ids.length, "Entradas repetidas"),
   }),
   z.object({
+    action: z.literal("preprint_print_results"),
+    job_ids: z
+      .array(id)
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length, "Trabajos repetidos"),
+    status: z.enum(["submitted", "confirmed", "failed"]),
+  }),
+  z.object({
     action: z.literal("preprint_print_result"),
     job_id: id,
     status: z.enum(["submitted", "confirmed", "failed"]),
@@ -401,6 +425,15 @@ export const commands = z.discriminatedUnion("action", [
         (ids) => new Set(ids).size === ids.length,
         "No repitas entradas en la solicitud",
       ),
+  }),
+  z.object({
+    action: z.literal("print_results"),
+    job_ids: z
+      .array(id)
+      .min(1)
+      .max(500)
+      .refine((ids) => new Set(ids).size === ids.length, "Trabajos repetidos"),
+    status: z.enum(["submitted", "confirmed", "failed"]),
   }),
   z.object({
     action: z.literal("print_result"),

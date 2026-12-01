@@ -492,3 +492,250 @@ it("no borra ventas ni parte de un lote mixto, valida gestor/evento y confirmaci
     false,
   );
 });
+
+it("activa100 en una orden/cobro, conserva QR, cupo y consecutivos y reintenta sin duplicar", async () => {
+  await db.query(
+    "UPDATE events SET capacity=100,max_tickets_per_order=NULL WHERE id=$1",
+    [e1],
+  );
+  await db.query("UPDATE ticket_types SET capacity=100 WHERE event_id=$1", [
+    e1,
+  ]);
+  const b = await batch(100),
+    next = (await one(db, "SELECT next_sequence FROM events WHERE id=$1", [e1]))
+      .next_sequence;
+  const ids = b.doc.tickets.map((t: Record<string, unknown>) => t.id);
+  const command = {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_ids: ids,
+    method: "transfer",
+    verified: true,
+    reference: "DEMO-BULK-100",
+    confirmed: true,
+    idempotency_key: randomUUID(),
+  };
+  const first = await execute(db, box, command),
+    retry = await execute(db, box, command);
+  expect(retry.order_id).toBe(first.order_id);
+  expect(retry.already_processed).toBe(true);
+  expect((await one(db, "SELECT count(*)::int AS n FROM orders")).n).toBe(1);
+  expect((await one(db, "SELECT count(*)::int AS n FROM payments")).n).toBe(1);
+  expect(
+    (
+      await one(db, "SELECT total_cop FROM orders WHERE id=$1", [
+        first.order_id,
+      ])
+    ).total_cop,
+  ).toBe(100 * b.doc.tickets[0].unit_price_cop);
+  const issued = await ticketDocument(db, box, first.order_id);
+  expect(issued.tickets).toHaveLength(100);
+  const print = await execute(db, box, {
+    action: "print_batch_request",
+    ticket_ids: issued.tickets.map((t) => t.id),
+  });
+  await execute(db, box, {
+    action: "print_results",
+    job_ids: print.jobs.map((j: { job_id: string }) => j.job_id),
+    status: "confirmed",
+  });
+  await expect(
+    execute(db, admin, {
+      action: "print_results",
+      job_ids: print.jobs.map((j: { job_id: string }) => j.job_id),
+      status: "confirmed",
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  for (const paper of b.doc.tickets) {
+    const t = issued.tickets.find(
+      (t: Record<string, unknown>) => t.visible_number === paper.visible_number,
+    )!;
+    expect(t.credential).toBe(paper.credential);
+    expect(t.security_serial).toBe(paper.security_serial);
+  }
+  expect(
+    (await one(db, "SELECT next_sequence FROM events WHERE id=$1", [e1]))
+      .next_sequence,
+  ).toBe(next);
+  expect(
+    (await state(db, admin)).events.find((e) => e.id === e1)!.available,
+  ).toBe(0);
+  expect((await scan(b.doc.tickets[0].credential)).result).toBe("accepted");
+  expect((await scan(b.doc.tickets[0].credential)).result).toBe("already_used");
+  await expect(
+    execute(db, box, { ...command, idempotency_key: randomUUID() }),
+  ).rejects.toThrow("ya fue activada");
+});
+it("activación seleccionada es atómica: bloqueo, caja, transferencia y asignación no dejan ventas parciales", async () => {
+  const b = await batch(3),
+    ids = b.doc.tickets.map((t: Record<string, unknown>) => t.id);
+  const base = {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_ids: ids,
+    method: "transfer",
+    verified: true,
+    reference: "DEMO",
+    confirmed: true,
+    idempotency_key: randomUUID(),
+  };
+  await expect(execute(db, customer, base)).rejects.toMatchObject({
+    status: 403,
+  });
+  await expect(execute(db, box, { ...base, verified: false })).rejects.toThrow(
+    "Verifica",
+  );
+  await expect(execute(db, box, { ...base, method: "cash" })).rejects.toThrow(
+    "caja",
+  );
+  await execute(db, admin, {
+    action: "preprint_block",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_id: ids[0],
+    reason: "DEMO",
+  });
+  await expect(execute(db, box, base)).rejects.toThrow("desactivada");
+  expect((await one(db, "SELECT count(*)::int AS n FROM orders")).n).toBe(0);
+  const result = await execute(db, box, { ...base, ticket_ids: [ids[1]] });
+  expect(result.quantity).toBe(1);
+  expect((await preprintDocument(db, box, b.batch_id)).tickets).toHaveLength(1);
+});
+it("pagina100 pendientes por secuencia sin repetir ni omitir y limita consultas a su lote autorizado", async () => {
+  const b = await batch(100);
+  let after = 0;
+  const ids: string[] = [];
+  do {
+    const doc = await preprintDocument(db, box, b.batch_id, {
+      after,
+      limit: 5,
+    });
+    expect(doc.tickets.length).toBeLessThanOrEqual(5);
+    expect(doc.total_pending).toBe(100);
+    ids.push(...doc.tickets.map((t) => t.id));
+    if (!doc.has_more) break;
+    expect(doc.next_after_sequence).toBeGreaterThan(after);
+    after = doc.next_after_sequence;
+  } while (true);
+  expect(new Set(ids).size).toBe(100);
+  expect(ids).toEqual(b.doc.tickets.map((t) => t.id));
+  await expect(
+    preprintDocument(db, customer, b.batch_id, { after: 0, limit: 5 }),
+  ).rejects.toMatchObject({ status: 403 });
+  await execute(db, admin, {
+    action: "preprint_assign",
+    event_id: e1,
+    batch_id: b.batch_id,
+    assigned_to: admin.id,
+  });
+  await expect(
+    preprintDocument(db, box, b.batch_id, { after: 0, limit: 5 }),
+  ).rejects.toMatchObject({ status: 403 });
+});
+
+it("registra100 resultados de impresión propios en una solicitud idempotente, sin vender ni admitir cambios ajenos", async () => {
+  const b = await batch(100);
+  const r = await execute(db, box, {
+    action: "preprint_print_request",
+    ticket_ids: b.doc.tickets.map((t) => t.id),
+  });
+  const job_ids = r.jobs.map((j: { job_id: string }) => j.job_id);
+  await expect(
+    execute(db, admin, {
+      action: "preprint_print_results",
+      job_ids,
+      status: "confirmed",
+    }),
+  ).rejects.toMatchObject({ status: 403 });
+  await execute(db, box, {
+    action: "preprint_print_results",
+    job_ids,
+    status: "submitted",
+  });
+  await execute(db, box, {
+    action: "preprint_print_results",
+    job_ids,
+    status: "confirmed",
+  });
+  await execute(db, box, {
+    action: "preprint_print_results",
+    job_ids,
+    status: "confirmed",
+  });
+  await expect(
+    execute(db, box, {
+      action: "preprint_print_results",
+      job_ids,
+      status: "failed",
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect((await one(db, "SELECT count(*)::int AS n FROM orders")).n).toBe(0);
+  expect((await preprintDocument(db, box, b.batch_id)).tickets).toHaveLength(
+    100,
+  );
+});
+
+it("dos activaciones simultáneas del lote solo cobran una vez y respetan el límite por compra", async () => {
+  const b = await batch(3);
+  const c = {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_ids: b.doc.tickets.map((t) => t.id),
+    method: "transfer",
+    verified: true,
+    reference: "DEMO",
+    confirmed: true,
+    idempotency_key: randomUUID(),
+  };
+  await db.query("UPDATE events SET max_tickets_per_order=2 WHERE id=$1", [e1]);
+  const results = await Promise.allSettled([
+    execute(db, box, c),
+    execute(db, box, { ...c, idempotency_key: randomUUID() }),
+  ]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect((await one(db, "SELECT count(*)::int AS n FROM orders")).n).toBe(2);
+  expect((await one(db, "SELECT count(*)::int AS n FROM tickets")).n).toBe(3);
+});
+
+it("si falla la segunda orden del lote revierte ventas, pagos y activaciones anteriores", async () => {
+  const b = await batch(3);
+  await db.query("UPDATE events SET max_tickets_per_order=2 WHERE id=$1", [e1]);
+  let payments = 0;
+  const wrapped: DB = {
+    query: db.query.bind(db),
+    transaction: (fn) =>
+      db.transaction((tx) =>
+        fn({
+          ...tx,
+          query: async (sql, params) => {
+            if (sql.includes("INSERT INTO payments") && ++payments === 2)
+              throw new Error("Fallo controlado antes del segundo cobro");
+            return tx.query(sql, params);
+          },
+        }),
+      ),
+  };
+  const c = {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_ids: b.doc.tickets.map((t) => t.id),
+    method: "transfer",
+    verified: true,
+    reference: "DEMO",
+    confirmed: true,
+    idempotency_key: randomUUID(),
+  };
+  await expect(execute(wrapped, box, c)).rejects.toThrow("Fallo controlado");
+  expect((await one(db, "SELECT count(*)::int AS n FROM orders")).n).toBe(0);
+  expect((await one(db, "SELECT count(*)::int AS n FROM payments")).n).toBe(0);
+  expect((await preprintDocument(db, box, b.batch_id)).tickets).toHaveLength(3);
+  const result = await execute(db, box, c),
+    retry = await execute(db, box, c);
+  expect(result.order_ids).toHaveLength(2);
+  expect(retry.order_ids).toEqual(result.order_ids);
+  expect((await one(db, "SELECT count(*)::int AS n FROM orders")).n).toBe(2);
+});

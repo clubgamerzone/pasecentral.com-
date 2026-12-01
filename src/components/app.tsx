@@ -347,9 +347,11 @@ export function App() {
           "print_request",
           "print_batch_request",
           "print_result",
+          "print_results",
           "preprint_lookup",
           "preprint_print_request",
           "preprint_print_result",
+          "preprint_print_results",
         ].includes(body.action)
       )
         await refresh();

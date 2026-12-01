@@ -8,6 +8,10 @@ import type { Row } from "@/lib/db";
 import { OpenCashDialog } from "./cash-opening";
 import { ticketCounter } from "@/lib/ticket-number";
 import { PreprintActionDialog } from "./preprint-actions";
+import {
+  PreprintActivationDialog,
+  type ActivationTarget,
+} from "./preprint-activation";
 import { PreprintQuickSale } from "./preprint-quick-sale";
 
 export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
@@ -20,6 +24,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
       ? initialEvent!
       : (data.permissions.sell[0] ?? ""),
   );
+  const [activation, setActivation] = useState<ActivationTarget | null>(null);
   const [inventory, setInventory] = useState<Row | null>(null),
     [error, setError] = useState("");
   const mode = salesOnly ? "activate" : "stock";
@@ -105,6 +110,16 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
   }
   return (
     <>
+      {activation && (
+        <PreprintActivationDialog
+          target={activation}
+          onClose={() => setActivation(null)}
+          onDone={() => {
+            setActivation(null);
+            void refresh();
+          }}
+        />
+      )}
       {!salesOnly && (
         <Heading
           title="Boletas preimpresas"
@@ -533,6 +548,45 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                                 Imprimir pendientes
                               </Link>
                             )}
+                            {b.stock > 0 && (
+                              <button
+                                className="btn primary"
+                                disabled={busy}
+                                onClick={async () => {
+                                  try {
+                                    const response = await fetch(
+                                      `/api/preprints?event_id=${event}&batch_id=${b.id}`,
+                                      { cache: "no-store" },
+                                    );
+                                    const details = await response.json();
+                                    if (!response.ok)
+                                      throw new Error(details.error);
+                                    const ids = details.tickets
+                                      .filter(
+                                        (t: Row) =>
+                                          t.batch_id === b.id &&
+                                          t.status === "stock",
+                                      )
+                                      .map((t: Row) => t.id);
+                                    if (!ids.length)
+                                      throw new Error(
+                                        "Este lote ya no tiene boletas pendientes. Actualiza el inventario.",
+                                      );
+                                    setActivation({
+                                      eventId: event,
+                                      batchId: b.id,
+                                      name: b.name,
+                                      unitPrice: b.unit_price_cop,
+                                      ticketIds: ids,
+                                    });
+                                  } catch (e) {
+                                    setError((e as Error).message);
+                                  }
+                                }}
+                              >
+                                Activar pendientes ({b.stock})
+                              </button>
+                            )}
                             {manager && b.stock > 0 && (
                               <button
                                 className="btn danger"
@@ -625,6 +679,26 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                           {t.activated_at && <> · {when(t.activated_at)}</>}
                         </td>
                         <td>
+                          {t.status === "stock" && (
+                            <button
+                              className="btn primary"
+                              disabled={busy}
+                              onClick={() => {
+                                const batch = inventory!.batches.find(
+                                  (b: Row) => b.id === t.batch_id,
+                                );
+                                setActivation({
+                                  eventId: event,
+                                  batchId: t.batch_id,
+                                  name: t.visible_number,
+                                  unitPrice: batch.unit_price_cop,
+                                  ticketIds: [t.id],
+                                });
+                              }}
+                            >
+                              Activar esta boleta
+                            </button>
+                          )}
                           {manager && t.status === "stock" && (
                             <button
                               className="btn danger"
