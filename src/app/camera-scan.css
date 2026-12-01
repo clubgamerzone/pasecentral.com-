@@ -1,0 +1,31 @@
+.camera-scan-button {
+  margin-top: 12px;
+}
+.camera-scan-dialog {
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 20px;
+}
+.camera-scan-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+.camera-scan-preview {
+  width: 100%;
+  margin: 14px 0;
+  aspect-ratio: 1;
+  background: #122c28;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.camera-scan-preview video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.camera-scan-dialog .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}

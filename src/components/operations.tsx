@@ -1,4 +1,5 @@
 "use client";
+import { CameraScanButton } from "./camera-scan";
 import { PurchaseLimitFields } from "./purchase-limits";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -1231,34 +1232,38 @@ export function Access() {
   useEffect(() => {
     input.current?.focus();
   }, []);
-  const scan = useCallback(async () => {
-    const value = credential.trim();
-    if (!value || busy || sending.current) return;
-    sending.current = true;
-    setPopup(false);
-    setResult(null);
-    if (!pending.current || pending.current.credential !== value)
-      pending.current = { credential: value, request_id: browserId() };
-    const r = await run(
-      {
-        action: "scan_auto",
-        ...pending.current,
-        device_id: device,
-        gate_label: gate,
-      },
-      "",
-      undefined,
-      false,
-    );
-    if (r) {
-      setResult(r);
-      setCredential("");
-      pending.current = null;
-    } else setResult({ result: "network_error" });
-    sending.current = false;
-    setPopup(true);
-    input.current?.focus();
-  }, [credential, busy, run, device, gate]);
+  const scan = useCallback(
+    async (cameraValue?: string) => {
+      const value = (cameraValue ?? credential).trim();
+      if (!value || busy || sending.current) return;
+      sending.current = true;
+      setPopup(false);
+      setResult(null);
+      if (!pending.current || pending.current.credential !== value)
+        pending.current = { credential: value, request_id: browserId() };
+      const r = await run(
+        {
+          action: "scan_auto",
+          ...pending.current,
+          device_id:
+            cameraValue && device === "EDA51-01" ? "Celular · cámara" : device,
+          gate_label: gate,
+        },
+        "",
+        undefined,
+        false,
+      );
+      if (r) {
+        setResult(r);
+        setCredential("");
+        pending.current = null;
+      } else setResult({ result: "network_error" });
+      sending.current = false;
+      setPopup(true);
+      if (cameraValue === undefined) input.current?.focus();
+    },
+    [credential, busy, run, device, gate],
+  );
   useEffect(() => {
     if (!credential.trim() || busy || pending.current) return;
     const timer = setTimeout(() => {
@@ -1335,6 +1340,17 @@ export function Access() {
                   setCredential(value);
                 }}
                 readOnly={busy}
+              />
+              <CameraScanButton
+                onOpen={() => {
+                  setPopup(false);
+                  setResult(null);
+                }}
+                purpose="Validar ingreso. Espera la confirmación del servidor antes de permitir el paso."
+                disabled={busy || !data.permissions.access.length}
+                onRead={(value) => {
+                  void scan(value);
+                }}
               />
               <div className="form-actions">
                 <button

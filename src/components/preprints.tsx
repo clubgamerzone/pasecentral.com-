@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { CameraScanButton } from "./camera-scan";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp, Heading, Field, Empty, money, when } from "./app";
@@ -100,9 +101,12 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
       !s.closed_at,
   );
   const eventName = data.events.find((e) => e.id === event)?.title;
-  async function lookup() {
+  async function lookup(cameraValue?: string) {
     setFound(null);
-    const r = await run({ action: "preprint_lookup", credential }, "");
+    const r = await run(
+      { action: "preprint_lookup", credential: cameraValue ?? credential },
+      "",
+    );
     if (r) {
       setFound(r);
       setSaleKey(browserId());
@@ -219,6 +223,15 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                   disabled={busy}
                   spellCheck={false}
                   required
+                />
+                <CameraScanButton
+                  onOpen={() => setFound(null)}
+                  purpose="Consultar boleta. Confirma el cobro en el formulario para activarla."
+                  disabled={busy}
+                  onRead={(value) => {
+                    setCredential(value);
+                    void lookup(value);
+                  }}
                 />
                 <button
                   className="btn secondary"

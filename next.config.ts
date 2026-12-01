@@ -33,6 +33,17 @@ const config: NextConfig = {
           },
           {
             key: "Permissions-Policy",
+            value: "camera=(self), microphone=(), geolocation=()",
+          },
+        ],
+      },
+      // App Router keeps the document policy across client navigation from login.
+      // Public pages share that document too; camera UI is mobile/role gated.
+      {
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
           },
         ],

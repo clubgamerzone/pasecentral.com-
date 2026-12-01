@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { CameraScanButton } from "./camera-scan";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp, money } from "./app";
 import { OpenCashDialog } from "./cash-opening";
@@ -30,87 +31,94 @@ export function PreprintQuickSale() {
     return () => clearTimeout(timer);
   }, [popup, result]);
 
-  const scan = useCallback(async () => {
-    const value = credential.trim() || pending.current?.credential || "";
-    if (!value || busy || sending.current) return;
-    sending.current = true;
-    attempted.current = value;
-    setPopup(false);
-    setCashEvent(null);
-    setRetryAvailable(false);
-    let message = "No se pudo confirmar la venta. Reintenta con el mismo QR.";
-    const show = (details: Row) => {
-      setResult(details);
-      setPopup(true);
-    };
-    try {
-      if (method === "transfer" && (!reference.trim() || !verified)) {
-        show({
-          ok: false,
-          message:
-            "Prepara la referencia y verifica la transferencia antes de escanear.",
-        });
-        return;
-      }
-      if (pending.current?.credential !== value)
-        pending.current = { credential: value, key: browserId() };
-      const sale = await run(
-        {
-          action: "preprint_activate",
-          credential: value,
-          method,
-          reference: method === "transfer" ? reference.trim() : "",
-          verified: method === "transfer" && verified,
-          idempotency_key: pending.current.key,
-        },
-        "",
-        (error) => {
-          message = error;
-        },
-        false,
-      );
-      if (!sale) {
-        // Resolve the cash dialog only on failure; successful sales need one request.
-        if (method === "cash" && message.toLowerCase().includes("caja")) {
-          const found = await run(
-            { action: "preprint_lookup", credential: value },
-            "",
-          );
-          const event = data.events.find((e) => e.id === found?.event_id);
-          if (event) setCashEvent(event);
+  const scan = useCallback(
+    async (cameraValue?: string) => {
+      const value =
+        cameraValue?.trim() ||
+        credential.trim() ||
+        pending.current?.credential ||
+        "";
+      if (!value || busy || sending.current) return;
+      sending.current = true;
+      attempted.current = value;
+      setPopup(false);
+      setCashEvent(null);
+      setRetryAvailable(false);
+      let message = "No se pudo confirmar la venta. Reintenta con el mismo QR.";
+      const show = (details: Row) => {
+        setResult(details);
+        setPopup(true);
+      };
+      try {
+        if (method === "transfer" && (!reference.trim() || !verified)) {
+          show({
+            ok: false,
+            message:
+              "Prepara la referencia y verifica la transferencia antes de escanear.",
+          });
+          return;
         }
-        show({ ok: false, message });
-        if (
-          /ya fue vendida|bloqueada|no se puede activar|no tienes permiso|no encontrado/i.test(
-            message,
-          )
-        ) {
-          pending.current = null;
-        } else setRetryAvailable(true);
-        return;
+        if (pending.current?.credential !== value)
+          pending.current = { credential: value, key: browserId() };
+        const sale = await run(
+          {
+            action: "preprint_activate",
+            credential: value,
+            method,
+            reference: method === "transfer" ? reference.trim() : "",
+            verified: method === "transfer" && verified,
+            idempotency_key: pending.current.key,
+          },
+          "",
+          (error) => {
+            message = error;
+          },
+          false,
+        );
+        if (!sale) {
+          // Resolve the cash dialog only on failure; successful sales need one request.
+          if (method === "cash" && message.toLowerCase().includes("caja")) {
+            const found = await run(
+              { action: "preprint_lookup", credential: value },
+              "",
+            );
+            const event = data.events.find((e) => e.id === found?.event_id);
+            if (event) setCashEvent(event);
+          }
+          show({ ok: false, message });
+          if (
+            /ya fue vendida|bloqueada|no se puede activar|no tienes permiso|no encontrado/i.test(
+              message,
+            )
+          ) {
+            pending.current = null;
+          } else setRetryAvailable(true);
+          return;
+        }
+        show({
+          number: sale.visible_number,
+          price: sale.unit_price_cop,
+          event: data.events.find((e) => e.id === sale.event_id)?.title,
+          ok: true,
+          order_id: sale.order_id,
+          message: "Venta confirmada · boleta activada",
+          method,
+        });
+        pending.current = null;
+        setCredential("");
+        // Each bank payment must be verified individually; never reuse a previous verification.
+        if (method === "transfer") {
+          setReference("");
+          setVerified(false);
+        }
+      } finally {
+        setCredential("");
+        sending.current = false;
+        if (cameraValue === undefined) input.current?.focus();
       }
-      show({
-        number: sale.visible_number,
-        price: sale.unit_price_cop,
-        event: data.events.find((e) => e.id === sale.event_id)?.title,
-        ok: true,
-        order_id: sale.order_id,
-        message: "Venta confirmada · boleta activada",
-        method,
-      });
-      pending.current = null;
-      setCredential("");
-      // Each bank payment must be verified individually; never reuse a previous verification.
-      if (method === "transfer") {
-        setReference("");
-        setVerified(false);
-      }
-    } finally {
-      setCredential("");
-      sending.current = false;
-      input.current?.focus();
-    }
-  }, [credential, busy, method, reference, verified, run, data]);
+    },
+    [credential, busy, method, reference, verified, run, data],
+  );
 
   useEffect(() => {
     const value = credential.trim();
@@ -189,6 +197,19 @@ export function PreprintQuickSale() {
           onChange={(e) => {
             setCredential(e.target.value);
             attempted.current = "";
+          }}
+        />
+        <CameraScanButton
+          onOpen={() => {
+            setPopup(false);
+            setResult(null);
+          }}
+          purpose="Activar boleta: escanea después de recibir el cobro indicado."
+          disabled={
+            busy || (method === "transfer" && (!verified || !reference.trim()))
+          }
+          onRead={(value) => {
+            void scan(value);
           }}
         />
         {busy && <p role="status">Procesando boleta… espera el resultado.</p>}
