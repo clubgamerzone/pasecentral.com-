@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PDFDocument } from "pdf-lib";
 const headers = { origin: "http://127.0.0.1:3100" };
-test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se activan individualmente o en lote", async ({
+test("300 preimpresas cargan en páginas acotadas, descargan PDF completo y se activan individualmente o en lote", async ({
   page,
 }) => {
-  test.setTimeout(240000);
+  test.setTimeout(480000);
   await page.goto("/login");
   await page
     .getByRole("button", { name: "Administración demo", exact: true })
@@ -26,8 +26,8 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
   const event = await command({
     action: "create_event",
     organization_id: state.organizations[0].id,
-    title: "100 preimpresas DEMO",
-    slug: `preprint-100-${now}`,
+    title: "300 preimpresas DEMO",
+    slug: `preprint-300-${now}`,
     description: "Prueba aislada",
     venue_name: "Recinto DEMO",
     address: "Dirección DEMO",
@@ -35,15 +35,15 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
     ends_at: new Date(now + 86400000).toISOString(),
     admission_starts_at: new Date(now - 3600000).toISOString(),
     admission_ends_at: new Date(now + 86400000).toISOString(),
-    capacity: 100,
+    capacity: 300,
     max_tickets_per_order: 10,
     minimum_age: 0,
   });
   await command({
     action: "add_type",
     event_id: event.event_id,
-    name: "General100",
-    capacity: 100,
+    name: "General300",
+    capacity: 300,
   });
   const fresh = await (await page.request.get("/api/state")).json(),
     type = fresh.types.find(
@@ -53,7 +53,7 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
     action: "add_phase",
     event_id: event.event_id,
     ticket_type_id: type.id,
-    name: "Preventa100",
+    name: "Preventa300",
     channel: "both",
     price_cop: 10000,
     starts_at: new Date(now - 86400000).toISOString(),
@@ -73,8 +73,8 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
     event_id: event.event_id,
     ticket_type_id: type.id,
     phase_id: phase.id,
-    name: "Lote100 DEMO",
-    quantity: 100,
+    name: "Lote300 DEMO",
+    quantity: 300,
     idempotency_key: randomUUID(),
   });
   const bodies: Promise<{ size: number; count: number }>[] = [];
@@ -109,9 +109,9 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
   await page
     .getByRole("button", { name: "Reintentar preparación", exact: true })
     .click();
-  await expect(page.locator(".ticket")).toHaveCount(100, { timeout: 150000 });
+  await expect(page.locator(".ticket")).toHaveCount(300, { timeout: 300000 });
   const pages = await Promise.all(bodies);
-  expect(pages.length).toBeGreaterThanOrEqual(20);
+  expect(pages.length).toBeGreaterThanOrEqual(60);
   expect(pages.every((p) => p.count <= 5 && p.size < 3.1 * 1024 * 1024)).toBe(
     true,
   );
@@ -121,12 +121,12 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
     .click();
   const pdf = await download;
   const parsed = await PDFDocument.load(await readFile((await pdf.path())!));
-  expect(parsed.getPageCount()).toBe(100);
+  expect(parsed.getPageCount()).toBe(300);
   await page.evaluate(() => {
     window.print = () => {};
   });
   await page
-    .getByRole("button", { name: "Imprimir seleccionadas (100)", exact: true })
+    .getByRole("button", { name: "Imprimir seleccionadas (300)", exact: true })
     .click();
   await expect(
     page.getByRole("heading", {
@@ -151,7 +151,7 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
   ).json();
   expect(
     unsold.batches.find((b: { id: string }) => b.id === batch.batch_id).stock,
-  ).toBe(100);
+  ).toBe(300);
   await page.goto(`/box-office/preprints?event=${event.event_id}`);
   const detail = page
     .getByRole("row")
@@ -178,13 +178,13 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
     .getByRole("button", { name: "Confirmar cobro y activar", exact: true })
     .click();
   await expect(dialog).not.toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: "Lote100 DEMO" }).first();
+  const row = page.getByRole("row").filter({ hasText: "Lote300 DEMO" }).first();
   await row
-    .getByRole("button", { name: "Activar pendientes (99)", exact: true })
+    .getByRole("button", { name: "Activar pendientes (299)", exact: true })
     .click();
   dialog = page.getByRole("dialog", { name: "Activar lote", exact: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(dialog).toContainText("99 boletas");
+  await expect(dialog).toContainText("299 boletas");
   expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(
     true,
   );
@@ -205,18 +205,18 @@ test("100 preimpresas cargan en páginas acotadas, descargan PDF completo y se a
   const orders = after.orders.filter(
     (o: { event_id: string }) => o.event_id === event.event_id,
   );
-  expect(orders).toHaveLength(11);
+  expect(orders).toHaveLength(31);
   expect(
     orders.reduce((n: number, o: { total_cop: number }) => n + o.total_cop, 0),
-  ).toBe(1000000);
+  ).toBe(3000000);
   expect(
     after.tickets.filter(
       (t: { event_id: string }) => t.event_id === event.event_id,
     ),
-  ).toHaveLength(100);
+  ).toHaveLength(300);
   const bulkOrder = orders.find(
     (o: { total_cop: number }) => o.total_cop === 100000,
   );
   await page.goto(`/tickets/${bulkOrder.id}`);
-  await expect(page.locator(".ticket")).toHaveCount(10, { timeout: 150000 });
+  await expect(page.locator(".ticket")).toHaveCount(10, { timeout: 300000 });
 });

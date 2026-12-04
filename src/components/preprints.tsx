@@ -419,7 +419,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                     label="Cantidad de boletas por preparar"
                     type="number"
                     min={1}
-                    max={100}
+                    max={300}
                     value={25}
                     required
                   />

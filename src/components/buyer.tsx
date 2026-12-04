@@ -26,6 +26,7 @@ import { purchaseSelection } from "@/lib/purchase-return";
 import { PurchaseAccount } from "./purchase-account";
 import { PrinterConnection, usePrinterConnection } from "./printer-connection";
 import { TicketImagesDialog } from "./ticket-image-actions";
+import { QzPrintInterrupted, type PrintProgress } from "@/lib/qz-signing-queue";
 import {
   PreprintActionDialog,
   type PreprintActionTarget,
@@ -550,8 +551,22 @@ export function Tickets({
     [printSource, setPrintSource] = useState<"browser" | "qz">("browser"),
     [resolvingPrint, setResolvingPrint] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [printProgress, setPrintProgress] = useState<PrintProgress | null>(
+    null,
+  );
+  const [printIssue, setPrintIssue] = useState("");
+  const [reviewJobIds, setReviewJobIds] = useState<string[] | null>(null);
   const [preparing, setPreparing] = useState({ loaded: 0, total: 0 });
   const [loadEpoch, setLoadEpoch] = useState(0);
+  useEffect(() => {
+    if (!printing) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [printing]);
   const [selectedTicketIds, setSelectedTicketIds] = useState<string[] | null>(
     null,
   );
@@ -696,7 +711,13 @@ export function Tickets({
       return;
     setPrintSource(qz ? "qz" : "browser");
     setPrinting(true);
+    setPrintIssue("");
+    setReviewJobIds(null);
+    setPrintProgress(
+      qz ? { submitted: 0, total: selectedTickets.length } : null,
+    );
     const jobs: Row[] = [];
+    let submitted = 0;
     try {
       if (qz) {
         const { connectQZPrinter } = await import("@/lib/printer");
@@ -710,13 +731,27 @@ export function Tickets({
         "",
       );
       if (!registered) throw new Error("No se pudo registrar la impresión");
-      jobs.push(...registered.jobs);
+      jobs.push(
+        ...selectedTickets.map((t) =>
+          registered.jobs.find(
+            (j: Row) => (j.preprinted_ticket_id ?? j.ticket_id) === t.id,
+          ),
+        ),
+      );
+      if (jobs.some((j) => !j))
+        throw new Error(
+          "No se pudo identificar cada trabajo de impresión. No se envió papel.",
+        );
       if (qz) {
         const { QZTrayAdapter } = await import("@/lib/printer");
         await new QZTrayAdapter().print(
           selectedTickets,
           doc.event,
           printSettings,
+          (progress) => {
+            submitted = progress.submitted;
+            setPrintProgress(progress);
+          },
         );
         const result = await run(
           {
@@ -740,19 +775,45 @@ export function Tickets({
         );
       }
     } catch (e) {
-      if (jobs.length)
+      // A failed QZ response can follow a successful physical print. Do not
+      // replay the batch or mark previously submitted work as failed.
+      const reviewCount =
+        e instanceof QzPrintInterrupted
+          ? Math.min(jobs.length, e.submitted + 1)
+          : submitted;
+      const review = jobs.filter(Boolean).slice(0, reviewCount);
+      const unsent = jobs.filter(Boolean).slice(reviewCount);
+      const sent = jobs.filter(Boolean).slice(0, submitted);
+      if (sent.length)
         await run(
           {
             action: preprinted ? "preprint_print_results" : "print_results",
-            job_ids: jobs.map((j) => j.job_id),
+            job_ids: sent.map((j) => j.job_id),
+            status: "submitted",
+          },
+          "",
+        );
+      if (unsent.length)
+        await run(
+          {
+            action: preprinted ? "preprint_print_results" : "print_results",
+            job_ids: unsent.map((j) => j.job_id),
             status: "failed",
           },
           "",
         );
-      setPrintJobs([]);
+      setPrintJobs(review);
+      if (review.length) {
+        const pendingIds = selectedTickets.slice(reviewCount).map((t) => t.id);
+        setSelectedTicketIds(pendingIds);
+        setPrintIssue(
+          `Envío interrumpido. Enviadas: ${submitted}; envío incierto: ${reviewCount - submitted}. Revisa el papel de las ${review.length} boletas indicadas antes de repetirlas. Las restantes no se enviaron.`,
+        );
+      }
       notify((e as Error).message, true);
     } finally {
       setPrinting(false);
+      setPrintProgress(null);
     }
   }
   if (error)
@@ -996,6 +1057,14 @@ export function Tickets({
         )}
         {!preprinted && <TicketImagesDialog tickets={doc.tickets} />}
       </div>
+      {printing && printProgress && (
+        <p className="notice no-print" role="status">
+          Enviadas a QZ Tray: {printProgress.submitted} de {printProgress.total}
+          . La cola hace pausas automáticas para respetar el límite de firmas;
+          puede esperar un minuto si el servidor está ocupado. Mantén esta
+          página abierta. El envío todavía requiere verificar el papel.
+        </p>
+      )}
       {printJobs.length > 0 && (
         <section
           className="panel no-print"
@@ -1005,21 +1074,62 @@ export function Tickets({
           <p>
             {printSource === "browser"
               ? "Abrir o cerrar el diálogo no confirma un envío. Si cancelaste, elige No se imprimió / cancelé."
-              : "QZ Tray recibió el trabajo, pero todavía debes revisar el papel."}
+              : "Revisa el papel: el envío a QZ Tray no confirma la impresión física."}
             Confirma el resultado para poder solicitar otra impresión.
           </p>
+          {printIssue && (
+            <p className="notice error" role="alert">
+              {printIssue}
+            </p>
+          )}
+          {printIssue && (
+            <fieldset style={{ maxHeight: 300, overflowY: "auto" }}>
+              <legend>
+                Selecciona las boletas cuyo resultado vas a registrar (
+                {printJobs.length} por revisar)
+              </legend>
+              {printJobs.map((j) => (
+                <label key={j.job_id} style={{ display: "block" }}>
+                  <input
+                    type="checkbox"
+                    checked={
+                      reviewJobIds === null || reviewJobIds.includes(j.job_id)
+                    }
+                    disabled={resolvingPrint}
+                    onChange={(event) =>
+                      setReviewJobIds((current) => {
+                        const ids =
+                          current ?? printJobs.map((job) => job.job_id);
+                        return event.target.checked
+                          ? [...ids, j.job_id]
+                          : ids.filter((id) => id !== j.job_id);
+                      })
+                    }
+                  />{" "}
+                  {
+                    doc.tickets.find(
+                      (t: Row) =>
+                        t.id === (j.preprinted_ticket_id ?? j.ticket_id),
+                    )?.visible_number
+                  }
+                </label>
+              ))}
+            </fieldset>
+          )}
           <div className="buttons" style={{ marginTop: 16 }}>
             {(["confirmed", "failed"] as const).map((status) => (
               <button
                 className={`btn ${status === "confirmed" ? "primary" : "danger"}`}
                 key={status}
-                disabled={resolvingPrint || printing}
+                disabled={
+                  resolvingPrint || printing || reviewJobIds?.length === 0
+                }
                 onClick={async () => {
                   if (
                     !confirm(
                       status === "confirmed"
-                        ? "¿Verificaste que todas las entradas salieron legibles en papel?"
-                        : "¿Confirmas que la impresión falló o se canceló?",
+                        ? "¿Verificaste que las entradas seleccionadas salieron legibles en papel?"
+                        : "¿Confirmas que las entradas seleccionadas no se imprimieron o se cancelaron?",
                     )
                   )
                     return;
@@ -1030,13 +1140,32 @@ export function Tickets({
                         action: preprinted
                           ? "preprint_print_results"
                           : "print_results",
-                        job_ids: printJobs.map((j) => j.job_id),
+                        job_ids: reviewJobIds ?? printJobs.map((j) => j.job_id),
                         status,
                       },
                       "",
                     );
                     if (!result) return;
-                    setPrintJobs([]);
+                    if (printIssue && status === "failed") {
+                      const failedIds = printJobs
+                        .filter(
+                          (j) =>
+                            reviewJobIds === null ||
+                            reviewJobIds.includes(j.job_id),
+                        )
+                        .map((j) => j.preprinted_ticket_id ?? j.ticket_id);
+                      setSelectedTicketIds((current) => [
+                        ...new Set([...(current ?? []), ...failedIds]),
+                      ]);
+                    }
+                    setPrintJobs((current) =>
+                      reviewJobIds === null
+                        ? []
+                        : current.filter(
+                            (j) => !reviewJobIds.includes(j.job_id),
+                          ),
+                    );
+                    setReviewJobIds(null);
                     notify(
                       status === "confirmed"
                         ? "Impresión física verificada."

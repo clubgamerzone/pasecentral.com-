@@ -336,7 +336,7 @@ export const commands = z.discriminatedUnion("action", [
     ticket_type_id: id,
     phase_id: id,
     name: z.string().trim().min(1).max(100),
-    quantity: z.coerce.number().int().min(1).max(100),
+    quantity: z.coerce.number().int().min(1).max(300),
     assigned_to: id.nullable().default(null),
     idempotency_key: id,
   }),
@@ -362,7 +362,7 @@ export const commands = z.discriminatedUnion("action", [
     ticket_ids: z
       .array(id)
       .min(1)
-      .max(100)
+      .max(300)
       .refine((ids) => new Set(ids).size === ids.length, "Boletas repetidas"),
     method: z.enum(["cash", "transfer"]),
     reference: z.string().trim().max(300).optional(),
@@ -396,7 +396,7 @@ export const commands = z.discriminatedUnion("action", [
     ticket_ids: z
       .array(id)
       .min(1)
-      .max(100)
+      .max(300)
       .refine((ids) => new Set(ids).size === ids.length, "Entradas repetidas"),
   }),
   z.object({
@@ -404,7 +404,7 @@ export const commands = z.discriminatedUnion("action", [
     job_ids: z
       .array(id)
       .min(1)
-      .max(100)
+      .max(300)
       .refine((ids) => new Set(ids).size === ids.length, "Trabajos repetidos"),
     status: z.enum(["submitted", "confirmed", "failed"]),
   }),

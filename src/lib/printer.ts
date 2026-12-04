@@ -6,7 +6,13 @@ import {
 } from "./print-settings";
 import { ticketZpl, assertTicketLayout } from "./ticket-zpl";
 import { qzSigningRequests } from "./qz-signing-client";
+import {
+  qzSigningQueue,
+  QzPrintInterrupted,
+  type PrintProgress,
+} from "./qz-signing-queue";
 const signingRequests = qzSigningRequests();
+const signingQueue = qzSigningQueue();
 export interface PrinterAdapter {
   print(tickets: Row[], event: Row, settings?: PrintSettings): Promise<void>;
 }
@@ -46,14 +52,8 @@ export async function connectQZPrinter() {
   qz.security.setSignatureAlgorithm("SHA512");
   qz.security.setSignaturePromise((data) => async (resolve, reject) => {
     try {
-      const res = await fetch("/api/printing/sign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ request: signingRequests.take(data) }),
-      });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error);
-      resolve(body.signature);
+      const request = signingRequests.take(data);
+      resolve(await signingQueue.sign(request));
     } catch (e) {
       reject(e instanceof Error ? e.message : String(e));
     }
@@ -75,7 +75,12 @@ export async function connectQZPrinter() {
   return { qz, printer };
 }
 export class QZTrayAdapter implements PrinterAdapter {
-  async print(tickets: Row[], event: Row, input = DEFAULT_PRINT_SETTINGS) {
+  async print(
+    tickets: Row[],
+    event: Row,
+    input = DEFAULT_PRINT_SETTINGS,
+    onProgress?: (progress: PrintProgress) => void,
+  ) {
     const settings = parsePrintSettings(input);
     for (const ticket of tickets) {
       if (
@@ -116,6 +121,7 @@ export class QZTrayAdapter implements PrinterAdapter {
           );
     const { qz, printer } = await connectQZPrinter();
     const config = qz.configs.create(printer);
+    onProgress?.({ submitted: 0, total: tickets.length });
     for (const [index, t] of tickets.entries()) {
       const qr = t.credential;
       const n = qr.length + 3;
@@ -148,14 +154,19 @@ export class QZTrayAdapter implements PrinterAdapter {
           : new TextEncoder().encode(raw);
       let binary = "";
       for (const b of bytes) binary += String.fromCharCode(b);
-      await qz.print(config, [
-        {
-          type: "raw",
-          format: "command",
-          flavor: "base64",
-          data: btoa(binary),
-        },
-      ]);
+      try {
+        await qz.print(config, [
+          {
+            type: "raw",
+            format: "command",
+            flavor: "base64",
+            data: btoa(binary),
+          },
+        ]);
+      } catch {
+        throw new QzPrintInterrupted(index);
+      }
+      onProgress?.({ submitted: index + 1, total: tickets.length });
     }
   }
 }

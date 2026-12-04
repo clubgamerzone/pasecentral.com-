@@ -44,6 +44,16 @@ Cada caja pertenece a evento y operador. Efectivo esperado = fondo + ventas en e
 
 No corregir ventas borrando filas. Anula entradas con motivo o registra devolución externa. Para reembolso efectivo con caja original cerrada, abre caja del responsable autorizado para ese evento. La devolución no cambia el cierre anterior. El MVP no integra conciliación bancaria: cobros aprobados no equivalen a saldo recibido en banco.
 
+### Devolver una preimpresa activada (consulta del propietario, 2026-12-02)
+
+Una preimpresa activada ya tiene una orden, pago y ticket; aplica el reembolso manual de esa orden. Administrador/gestor del evento: Mis eventos → evento → Ventas y entradas (`/admin/events/[id]/orders`) → Gestionar una orden. Seleccionar la orden y marcar exactamente las boletas afectadas en la columna Devolver. Comprobar caja abierta si el cobro original fue en efectivo. Entregar el dinero al comprador fuera de la aplicación y completar Registrar devolución manual: importe COP, referencia externa/comprobante y motivo; confirmar el registro. La aplicación no envía dinero ni tramita automáticamente una devolución bancaria/Wompi.
+
+Resultado: ticket seleccionado anulado con refund_id, QR rechazado en acceso; orden refunded o partially_refunded según suma de importes; devolución registrada en analítica y ventas netas reducidas; auditoría manual_refund_recorded. Efectivo registra salida refund en la caja original si está abierta o en la caja abierta del gestor para ese evento; un cierre anterior no se reescribe. Nunca registrar también una salida manual por el mismo reembolso, porque se duplicaría la salida de caja.
+
+Límites comprobados en fuente: impide exceder el cobro, repetir devolución sobre los mismos tickets o devolver entradas usadas mediante este flujo básico. La preimpresa no vuelve a stock ni se puede activar otra vez: Detalle de boletas muestra Anulada, pero el agregado del lote sigue contando su activación histórica. No se libera aforo automáticamente. No hay acción de devolución por escaneo en Preimpresas; la interfaz actual requiere localizar y seleccionar su orden (las ventas anónimas pueden ser difíciles de identificar). Si la activación por lote generó varias órdenes, registrar la devolución correspondiente en cada una, sin duplicar importes.
+
+Fuentes inspeccionadas sin cambio de lógica ni operaciones reales: src/components/operations.tsx (Orders/formulario), src/lib/service.ts (refund), src/lib/preprints.ts (activación/inventario) y src/lib/analytics.ts. Consulta sobre el código publicado a78fe4f; no se ejecutó un reembolso real ni se marcaron pruebas nuevas como aprobadas.
+
 ## Pago tardío e incidencias
 
 `needs_review` indica pago aprobado sin entradas válidas, por cupo o estado del evento. Confirma referencia en Wompi y resuelve devolución manual; selecciona cero boletas si nunca se emitieron. Registra importe/ref. bancaria y razón. No emitir nuevas entradas encima del aforo. Si Wompi reporta VOIDED o devolución después de aprobación, revisar y registrar resolución manual; no asumir que un webhook revierte una entrada ya entregada.

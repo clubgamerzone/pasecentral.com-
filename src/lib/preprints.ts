@@ -607,7 +607,7 @@ export async function preprintDocument(
     const tickets = (
       await tx.query(
         "SELECT * FROM preprinted_tickets WHERE batch_id=$1 AND status='stock' AND event_sequence>$2 ORDER BY event_sequence LIMIT $3",
-        [b.id, page?.after ?? 0, page ? page.limit + 1 : 101],
+        [b.id, page?.after ?? 0, page ? page.limit + 1 : 301],
       )
     ).rows.map((p) => ({
       ...safe({

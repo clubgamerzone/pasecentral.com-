@@ -158,6 +158,13 @@ describe("firma QZ de boletas dobles", () => {
       400,
     );
   });
+  it("mantiene el límite de firmas y devuelve Retry-After para que espere la cola", async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [{ requests: 61 }] });
+    const response = await POST(request({ request: payload }));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("60");
+    expect((await response.json()).signature).toBeUndefined();
+  });
   it("no firma lectura de archivos/URL, HTML ni destinos de archivo/host", async () => {
     for (const modify of [
       (p: { params: { printer: object; data: object[] } }) => {

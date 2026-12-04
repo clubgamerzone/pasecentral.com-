@@ -4,6 +4,7 @@ import {
   type TicketLayout,
 } from "../src/lib/ticket-layout";
 import { QZTrayAdapter, connectQZPrinter } from "../src/lib/printer";
+import { QzPrintInterrupted } from "../src/lib/qz-signing-queue";
 import { paperPreset } from "../src/lib/print-settings";
 
 const qz = vi.hoisted(() => ({
@@ -96,6 +97,33 @@ it("configura solo la impresora autorizada y no imprime durante la conexión", a
   await expect(connectQZPrinter()).rejects.toThrow("no aparece en este equipo");
   expect(qz.print).not.toHaveBeenCalled();
 });
+it("envía300 boletas sin repetir y conserva progreso al fallar el dispositivo", async () => {
+  const large = Array.from({ length: 300 }, (_, i) => ({
+    ...tickets[0],
+    id: `demo-${i}`,
+    visible_number: `DEMO-${i}`,
+    layout: undefined,
+  }));
+  const progress = vi.fn();
+  await new QZTrayAdapter().print(
+    large,
+    event,
+    paperPreset("receipt80"),
+    progress,
+  );
+  expect(qz.print).toHaveBeenCalledTimes(300);
+  expect(progress).toHaveBeenLastCalledWith({ submitted: 300, total: 300 });
+  qz.print.mockClear();
+  qz.print
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("Respuesta perdida"));
+  const error = await new QZTrayAdapter()
+    .print(large, event, paperPreset("receipt80"), progress)
+    .catch((e) => e);
+  expect(error).toBeInstanceOf(QzPrintInterrupted);
+  expect(error.submitted).toBe(1);
+  expect(qz.print).toHaveBeenCalledTimes(2); // Never retry a potentially printed ticket.
+});
 it("entrega certificado por executor normal y rechaza errores sin conexión anónima", async () => {
   await connectQZPrinter();
   const [handler, options] = qz.security.setCertificatePromise.mock
@@ -130,4 +158,40 @@ it("explica puestos sin activar y conector cerrado antes de enviar papel", async
   await expect(connectQZPrinter()).rejects.toThrow("Abre QZ Tray");
   expect(qz.print).not.toHaveBeenCalled();
   active.mockRestore();
+});
+
+it("el callback QZ conserva el JSON original al reintentar una firma429, sin enviar impresión", async () => {
+  vi.useFakeTimers();
+  try {
+    await connectQZPrinter();
+    const hash = qz.api.setSha256Type.mock.calls[0][0];
+    const handler = qz.security.setSignaturePromise.mock.calls[0][0];
+    const request = JSON.stringify({
+      call: "printers.find",
+      params: { query: "DEMO" },
+      timestamp: Date.now(),
+    });
+    const digest = await hash(request);
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          { error: "Límite" },
+          { status: 429, headers: { "Retry-After": "60" } },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ signature: "firma-ficticia" }));
+    vi.stubGlobal("fetch", fetcher);
+    const promise = new Promise((resolve, reject) =>
+      handler(digest)(resolve, reject),
+    );
+    await vi.advanceTimersByTimeAsync(62000);
+    await expect(promise).resolves.toBe("firma-ficticia");
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    for (const [, options] of fetcher.mock.calls)
+      expect(JSON.parse(options.body).request).toBe(request);
+    expect(qz.print).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

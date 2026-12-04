@@ -6,6 +6,7 @@ import { execute, one, ticketDocument } from "../src/lib/service";
 import { preprintDocument, preprintInventory } from "../src/lib/preprints";
 import { state } from "../src/lib/state";
 import { analytics } from "../src/lib/analytics";
+import { commands } from "../src/lib/validation";
 const e1 = "00000000-0000-4000-8000-000000000002",
   e2 = "00000000-0000-4000-8000-000000000003";
 const admin = USERS[0],
@@ -491,6 +492,65 @@ it("no borra ventas ni parte de un lote mixto, valida gestor/evento y confirmaci
   expect((await preprintDocument(db, admin, b.batch_id)).can_delete_batch).toBe(
     false,
   );
+});
+
+it("crea300, rechaza301 y procesa impresión/activación del lote sin ampliar órdenes más allá de100", async () => {
+  await db.query(
+    "UPDATE events SET capacity=500,max_tickets_per_order=NULL WHERE id=$1",
+    [e1],
+  );
+  await db.query("UPDATE ticket_types SET capacity=500 WHERE event_id=$1", [
+    e1,
+  ]);
+  const b = await batch(300);
+  expect(commands.safeParse({ ...b.c, quantity: 301 }).success).toBe(false);
+  await expect(
+    db.query("UPDATE preprint_batches SET quantity=301 WHERE id=$1", [
+      b.batch_id,
+    ]),
+  ).rejects.toThrow();
+  expect(b.doc.tickets).toHaveLength(300);
+  const again = await execute(db, admin, b.c);
+  expect(again.batch_id).toBe(b.batch_id);
+  const ids = b.doc.tickets.map((t: { id: string }) => t.id);
+  const jobs = await execute(db, box, {
+    action: "preprint_print_request",
+    ticket_ids: ids,
+  });
+  expect(jobs.jobs).toHaveLength(300);
+  await execute(db, box, {
+    action: "preprint_print_results",
+    job_ids: jobs.jobs.map((j: { job_id: string }) => j.job_id),
+    status: "submitted",
+  });
+  expect(
+    (await preprintInventory(db, admin, e1)).batches.find(
+      (v) => v.id === b.batch_id,
+    )?.stock,
+  ).toBe(300);
+  const command = {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_ids: ids,
+    method: "transfer",
+    verified: true,
+    confirmed: true,
+    reference: "DEMO300",
+    idempotency_key: randomUUID(),
+  };
+  const sale = await execute(db, box, command);
+  expect(sale.order_ids).toHaveLength(3);
+  expect((await execute(db, box, command)).already_processed).toBe(true);
+  const issued = (
+    await db.query(
+      "SELECT t.credential_hash,p.credential_hash AS original FROM tickets t JOIN preprinted_tickets p ON p.activated_ticket_id=t.id WHERE p.batch_id=$1",
+      [b.batch_id],
+    )
+  ).rows;
+  expect(issued).toHaveLength(300);
+  expect(issued.every((t) => t.credential_hash === t.original)).toBe(true);
+  expect((await one(db, "SELECT count(*)::int AS n FROM payments")).n).toBe(3);
 });
 
 it("activa100 en una orden/cobro, conserva QR, cupo y consecutivos y reintenta sin duplicar", async () => {
