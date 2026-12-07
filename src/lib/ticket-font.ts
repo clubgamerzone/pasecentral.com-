@@ -34,8 +34,18 @@ export function ticketTextPath(
   size: number,
   bold = false,
   anchor = "start",
+  maxWidth?: number,
 ) {
   const font = ticketFont(bold);
+  if (maxWidth != null && font.getAdvanceWidth(value, size) > maxWidth) {
+    const characters = Array.from(value);
+    while (
+      characters.length &&
+      font.getAdvanceWidth(characters.join("") + "…", size) > maxWidth
+    )
+      characters.pop();
+    value = characters.length ? characters.join("") + "…" : "";
+  }
   const width = font.getAdvanceWidth(value, size);
   const left =
     anchor === "end" ? x - width : anchor === "middle" ? x - width / 2 : x;

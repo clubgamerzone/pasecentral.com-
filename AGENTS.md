@@ -876,3 +876,6 @@ Ventas y entradas /admin/orders and /admin/orders/[id]: transactions, gift-recip
 # Direct assignment of unaccepted gifts (2026-12-06, local)
 
 admin_gift_assign and DirectGiftAssignment in admin-tickets.ts/admin-ticket-management.tsx: global admin selects existing active verified user, assigns pending/expired unaccepted gift tickets directly without recipient acceptance and queues renewed QR/PDF. Original order/payment preserved. Account/age/queue guards and audit remain. Guide docs/GLOBAL_ADMIN_TICKETS.md; no SQL/deployment.
+# Ticket layout (2026-12-07, local)
+
+Control superior de boleta: datos/valor a izquierda y QR a derecha, con margen y módulo preservados; render único en ticket-layout.ts y ancho de texto en ticket-font.ts. Script y PNG de vista previa ficticia: scripts/render-ticket-layout-preview.ts, docs/design/boleta-datos-izquierda-qr-derecha-preview.png. Guía docs/TICKET_LAYOUT_RIGHT_QR.md. Sin publicación ni impresión.

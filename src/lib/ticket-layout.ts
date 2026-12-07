@@ -31,7 +31,7 @@ export async function renderTicketLayout(
     errorCorrectionLevel: "M",
   });
   const qrSize = (modules + 8) * scale;
-  const qrX = 64 + (176 - qrSize) / 2;
+  const qrX = 352 + (176 - qrSize) / 2;
   const qrY = 53 + (176 - qrSize) / 2;
   const qrImage = `<image x="${qrX}" y="${qrY}" width="${qrSize}" height="${qrSize}" href="data:image/png;base64,${qr.toString("base64")}"/>`;
   // Native module geometry avoids magnifying the small thermal QR bitmap.
@@ -64,7 +64,8 @@ export async function renderTicketLayout(
     bold = false,
     anchor = "start",
     max = 70,
-  ) => ticketTextPath(clipped(value, max), x, y, size, bold, anchor);
+    maxWidth?: number,
+  ) => ticketTextPath(clipped(value, max), x, y, size, bold, anchor, maxWidth);
   const line = (y: number) =>
     `<path d="M56 ${y}H536" stroke="black" stroke-width="1.5"/>`;
   const id = (y: number) =>
@@ -90,10 +91,10 @@ export async function renderTicketLayout(
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="640" viewBox="0 0 560 640"><rect width="560" height="640" fill="white"/><g fill="black">
  ${text(56, 24, 17, "PASE CENTRAL", true)}${counter ? text(536, 11, 9, "CONTROL DE INGRESO", true, "end") + text(536, 30, 19, `BOLETA N.º ${counter}`, true, "end") : text(536, 24, 12, "CONTROL DE INGRESO", true, "end")}${line(35)}
  ${qrImage}
- ${text(266, 65, 21, String(ticket.type_name).toUpperCase(), true, "start", 22)}
- ${text(536, 87, 13, String(ticket.phase_name ?? "").toUpperCase(), false, "end", 30)}
- ${text(266, 135, 35, `$ ${price}`, true)}${text(266, 163, 11, "LUGAR", true)}
- ${text(266, 185, 16, event.venue_name, true, "start", 30)}${text(266, 206, 13, event.address, false, "start", 38)}
+ ${text(56, 65, 21, String(ticket.type_name).toUpperCase(), true, "start", 22, 270)}
+ ${text(56, 87, 13, String(ticket.phase_name ?? "").toUpperCase(), false, "start", 30, 270)}
+ ${text(56, 135, 35, `$ ${price}`, true)}${text(56, 163, 11, "LUGAR", true)}
+ ${text(56, 185, 16, event.venue_name, true, "start", 30, 270)}${text(56, 206, 13, event.address, false, "start", 38, 270)}
  ${line(232)}${id(255)}${text(536, 269, 12, ticket.preprinted ? "ACTIVAR AL VENDER" : "UN SOLO INGRESO", true, "end")}${status}
  ${art ? `<image x="56" y="330" width="480" height="112" preserveAspectRatio="xMidYMid meet" href="${art}"/>` : text(296, 391, 26, event.title, true, "middle", 34)}
  ${text(296, 451, 10, "ENTRADA DE ACCESO · NO ES DOCUMENTO FISCAL", false, "middle")}

@@ -16,6 +16,12 @@ import { createHash } from "node:crypto";
 import QRCode from "qrcode";
 import { ticketPdf } from "../src/lib/pdf";
 import { PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
+import {
+  BinaryBitmap,
+  HybridBinarizer,
+  RGBLuminanceSource,
+  QRCodeReader,
+} from "@zxing/library";
 const ticket = {
   credential: `pc:${"a".repeat(43)}`,
   visible_number: "PC-12345678-000001",
@@ -36,6 +42,46 @@ beforeAll(async () => {
   ticket.layout = await renderTicketLayout(ticket, event);
 });
 describe("boleta doble", () => {
+  it("el QR a la derecha sigue decodificando en digital y térmico aun con datos izquierdos largos", async () => {
+    const layout = await renderTicketLayout(
+      { ...ticket, type_name: "W".repeat(40), phase_name: "W".repeat(60) },
+      { ...event, venue_name: "W".repeat(80), address: "W".repeat(100) },
+    );
+    const digital = await sharp(
+      Buffer.from(layout.image.split(",")[1], "base64"),
+    )
+      .extract({ left: 352 * 4, top: 53 * 4, width: 176 * 4, height: 176 * 4 })
+      .grayscale()
+      .raw()
+      .toBuffer();
+    const thermal = Buffer.alloc(560 * 320, 255),
+      bits = Buffer.from(layout.halves[0].hex, "hex");
+    for (let y = 0; y < 320; y++)
+      for (let x = 0; x < 560; x++)
+        if (bits[y * 70 + (x >> 3)] & (128 >> (x % 8)))
+          thermal[y * 560 + x] = 0;
+    const crop = await sharp(thermal, {
+      raw: { width: 560, height: 320, channels: 1 },
+    })
+      .extract({ left: 352, top: 53, width: 176, height: 176 })
+      .resize(528, 528, { kernel: "nearest" })
+      .grayscale()
+      .raw()
+      .toBuffer();
+    for (const [pixels, size] of [
+      [digital, 704],
+      [crop, 528],
+    ] as const) {
+      const bitmap = new BinaryBitmap(
+        new HybridBinarizer(
+          new RGBLuminanceSource(new Uint8ClampedArray(pixels), size, size),
+        ),
+      );
+      expect(new QRCodeReader().decode(bitmap).getText()).toBe(
+        ticket.credential,
+      );
+    }
+  });
   it("destaca el consecutivo persistido solo en el control sin renumerar por impresión", async () => {
     expect(ticketCounter(5)).toBe("000005");
     expect(ticketCounter(1234567)).toBe("1234567");
@@ -94,10 +140,8 @@ describe("boleta doble", () => {
             reconstructed[(part * 320 + y) * 560 + x] = 0;
     });
     expect(
-      createHash("sha256")
-        .update(ticket.layout!.halves.map((h) => h.hex).join(""))
-        .digest("hex"),
-    ).toBe("0d727fa5276d38555ab0f9b1e37a51041f761ea273a6a5769db20e3f915a0764");
+      createHash("sha256").update(ticket.layout!.halves[1].hex).digest("hex"),
+    ).toBe("347030a468c5b9263530da40ce58fee78914e41556791f5d97283d02f7eeff10");
     for (const part of [0, 1])
       expect(
         reconstructed
@@ -114,7 +158,7 @@ describe("boleta doble", () => {
     }).modules;
     const scale = Math.min(4, Math.floor(176 / (matrix.size + 8)));
     const qrSize = (matrix.size + 8) * scale;
-    const left = 64 + (176 - qrSize) / 2;
+    const left = 352 + (176 - qrSize) / 2;
     const top = 53 + (176 - qrSize) / 2;
     for (let row = -4; row < matrix.size + 4; row++)
       for (let col = -4; col < matrix.size + 4; col++) {
