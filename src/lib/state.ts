@@ -162,7 +162,7 @@ export async function state(db: DB, a: Actor | null) {
       orders = (
         await tx.query(
           `SELECT id,event_id,buyer_user_id,gift_email IS NOT NULL AS is_gift,buyer_name,buyer_email,buyer_category,channel,status,is_test,total_cop,subtotal_cop,fees_cop,reservation_expires_at,created_at,confirmed_at,created_by FROM orders WHERE buyer_user_id=$1 OR event_id=ANY($2::uuid[]) ORDER BY created_at DESC`,
-          [a.id, sellable],
+          [a.id, isAdmin ? all.map((e) => e.id) : sellable],
         )
       ).rows;
       const orderIds = orders.map((o) => o.id);
@@ -171,7 +171,11 @@ export async function state(db: DB, a: Actor | null) {
         [
           {
             sql: `SELECT t.id,t.owner_user_id,t.event_id,t.ticket_type_id,t.event_sequence,t.visible_number,t.security_serial,t.status,t.used_at,t.issued_at,i.order_id,i.type_name,e.title AS event_title,e.starts_at AS event_starts_at,e.ends_at AS event_ends_at,e.admission_ends_at AS event_admission_ends_at,e.status AS event_status,e.venue_name AS event_venue_name,EXISTS(SELECT 1 FROM ticket_transfer_items ti JOIN ticket_transfers r ON r.id=ti.transfer_id WHERE ti.ticket_id=t.id AND r.status='pending') AS transfer_pending FROM tickets t JOIN order_items i ON i.id=t.order_item_id JOIN events e ON e.id=t.event_id WHERE t.owner_user_id=$1 OR t.event_id=ANY($2::uuid[]) OR (i.order_id=ANY($3::uuid[]) AND t.owner_user_id IS NULL) ORDER BY t.event_sequence`,
-            params: [a.id, [...sellable, ...accessible], orderIds],
+            params: [
+              a.id,
+              isAdmin ? all.map((e) => e.id) : [...sellable, ...accessible],
+              orderIds,
+            ],
           },
           {
             sql: "SELECT p.* FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.id=ANY($1::uuid[])",

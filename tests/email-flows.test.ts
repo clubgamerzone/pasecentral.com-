@@ -215,6 +215,37 @@ it("taquilla entrega al contacto solicitado; invitación de trabajo usa enlace d
   expect(invitation.text).toContain("lector QR");
 });
 
+it("administración renueva un regalo aceptado y el worker envía solo los QR vigentes al titular", async () => {
+  const id = await purchase(2, true);
+  const transfer = await one(db, "SELECT id FROM ticket_transfers LIMIT 1");
+  await execute(db, recipient, {
+    action: "transfer_resolve",
+    transfer_id: transfer.id,
+    accept: true,
+    admission_age_confirmed: true,
+  });
+  const before = await ticketDocument(db, recipient, id, undefined, true);
+  await deliver(db);
+  mails = [];
+  await execute(db, recipient, {
+    action: "admin_gift_resend",
+    transfer_id: transfer.id,
+    renew_qr: true,
+    reason: "Solicitud ficticia de soporte",
+  });
+  const after = await ticketDocument(db, recipient, id, undefined, true);
+  expect(after.tickets).toHaveLength(2);
+  expect(after.tickets[0].credential).not.toBe(before.tickets[0].credential);
+  expect((await deliver(db)).processed).toBe(1);
+  const delivered = mails.filter((m) => m.attachments?.length);
+  expect(delivered).toHaveLength(1);
+  expect(delivered[0].to).toEqual([recipient.email]);
+  await assertDoublePdfs(delivered[0], 2);
+  expect(
+    (await ticketDocument(db, buyer, id, undefined, true)).tickets,
+  ).toHaveLength(0);
+});
+
 it("plantillas Auth están en español y utilizan callbacks propios para confirmar/recuperar", () => {
   for (const template of authEmailTemplates) {
     expect(template.html).toContain('lang="es"');
@@ -226,4 +257,35 @@ it("plantillas Auth están en español y utilizan callbacks propios para confirm
   expect(
     authEmailTemplates.find((t) => t.id === "reset-password")?.html,
   ).toContain("type=recovery");
+});
+
+it("asignación directa envía QR/PDF al usuario existente sin invitación ni aceptación", async () => {
+  const id = await purchase(2, true);
+  const transfer = await one(db, "SELECT id FROM ticket_transfers LIMIT 1");
+  await db.query("CREATE SCHEMA IF NOT EXISTS auth");
+  await db.query(
+    "CREATE TABLE IF NOT EXISTS auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz,deleted_at timestamptz,banned_until timestamptz)",
+  );
+  await db.query(
+    "INSERT INTO auth.users(id,email,email_confirmed_at) VALUES($1,$2,now())",
+    [USERS[2].id, USERS[2].email],
+  );
+  await execute(db, recipient, {
+    action: "admin_gift_assign",
+    transfer_id: transfer.id,
+    recipient_user_id: USERS[2].id,
+    admission_age_confirmed: true,
+    reason: "Compra ya verificada por soporte",
+  });
+  expect(
+    (await ticketDocument(db, USERS[2], id, undefined, true)).tickets,
+  ).toHaveLength(2);
+  const result = await deliver(db);
+  expect(result.processed).toBe(1);
+  expect(result.notifications).toBe(0);
+  expect(mails).toHaveLength(1);
+  expect(mails[0].to).toEqual([USERS[2].email]);
+  await assertDoublePdfs(mails[0], 2);
+  expect(mails[0].text).not.toContain("aceptar");
+  await db.query("DROP TABLE auth.users");
 });

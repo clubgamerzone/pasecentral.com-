@@ -823,6 +823,11 @@ export function Tickets({
         <div className="notice error" role="alert">
           {error}
         </div>
+        {!preprinted && data.permissions.admin && (
+          <Link className="btn primary" href={`/admin/orders/${orderId}`}>
+            Administrar venta, regalos y QR
+          </Link>
+        )}
         <button className="btn" onClick={() => setLoadEpoch((v) => v + 1)}>
           Reintentar preparación
         </button>
@@ -861,6 +866,11 @@ export function Tickets({
           {!preprinted &&
             "Consulta su estado en Mis entradas; solo se muestran los QR que corresponden a tu titularidad."}
         </div>
+        {!preprinted && data.permissions.admin && (
+          <Link className="btn primary" href={`/admin/orders/${orderId}`}>
+            Administrar venta, regalos y QR
+          </Link>
+        )}
         <Link
           href={preprinted ? "/box-office/preprints" : "/account/tickets"}
           className="btn"
@@ -892,6 +902,13 @@ export function Tickets({
           </Link>
         }
       />
+      {!preprinted && data.permissions.admin && (
+        <div className="no-print" style={{ marginBottom: 20 }}>
+          <Link className="btn primary" href={`/admin/orders/${orderId}`}>
+            Administrar venta, regalos y QR
+          </Link>
+        </div>
+      )}
       {preprinted && data.permissions.manage.includes(doc.event.id) && (
         <section
           className="panel no-print"

@@ -868,3 +868,11 @@ El software funciona con PostgreSQL embebido persistente en desarrollo. La demo 
   Publicación posterior autorizada: main a78fe4ffffcef0ce7152eb8c96140918339a780f, Vercel success y smoke30/30 en pasecentral.app. El estado local anterior es histórico; resultado/CI y límites de prueba física en docs/MOBILE_CAMERA_SCAN.md. Sin SQL ni operaciones de negocio reales durante el despliegue.
 
 - Lotes300 y cola QZ (2026-12-03, publicación solicitada): creación/selección hasta300, SQL022 solo amplía cantidad del lote, órdenes financieras siguen≤100/límite del evento. qz-signing-queue.ts mantiene60/min del servidor con pacing1250ms y reintento exclusivo429; printer.ts/buyer.ts muestran progreso y revisión de envíos parciales sin repetir qz.print. Guía de uso, fuentes, QA y estado de producción: docs/PREPRINT_300_PRINT_QUEUE.md. No confundir simulación de300 envíos con homologación de papel real.
+
+  Publicado main b3f22ba181f9226305f1ddf97e0b42a1a82a338e, Vercel success y27/27 smoke público; SQL022 aplicada con respaldo cifrado verificado y filas/RLS intactas. Prueba física pendiente, detalles/CI en la guía.
+# Global admin ticket support (2026-12-06, local)
+
+Ventas y entradas /admin/orders and /admin/orders/[id]: transactions, gift-recipient correction/cancellation, private audited QRs and recipient-scoped resend/renewal. Code admin-tickets.ts/admin-ticket-management.tsx and /api/admin routes; personal owner-only isolation remains. No migration or deployment. Operation, files, queue invalidation and tests: docs/GLOBAL_ADMIN_TICKETS.md.
+# Direct assignment of unaccepted gifts (2026-12-06, local)
+
+admin_gift_assign and DirectGiftAssignment in admin-tickets.ts/admin-ticket-management.tsx: global admin selects existing active verified user, assigns pending/expired unaccepted gift tickets directly without recipient acceptance and queues renewed QR/PDF. Original order/payment preserved. Account/age/queue guards and audit remain. Guide docs/GLOBAL_ADMIN_TICKETS.md; no SQL/deployment.

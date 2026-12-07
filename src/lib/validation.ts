@@ -53,6 +53,30 @@ const items = z
   .max(10);
 export const commands = z.discriminatedUnion("action", [
   z.object({
+    action: z.literal("admin_gift_assign"),
+    transfer_id: id,
+    recipient_user_id: id,
+    admission_age_confirmed: z.literal(true),
+    reason: text.min(5),
+  }),
+  z.object({
+    action: z.literal("admin_gift_correct"),
+    transfer_id: id,
+    recipient_email: z.email().max(254),
+    reason: text.min(5),
+  }),
+  z.object({
+    action: z.literal("admin_gift_cancel"),
+    transfer_id: id,
+    reason: text.min(5),
+  }),
+  z.object({
+    action: z.literal("admin_gift_resend"),
+    transfer_id: id,
+    renew_qr: z.boolean().default(false),
+    reason: text.min(5),
+  }),
+  z.object({
     action: z.literal("order_test_classification"),
     order_id: id,
     is_test: z.boolean(),

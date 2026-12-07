@@ -833,6 +833,13 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
         );
         return org;
       }
+      case "admin_gift_assign":
+      case "admin_gift_correct":
+      case "admin_gift_cancel":
+      case "admin_gift_resend": {
+        const { adminGiftCommand } = await import("./admin-tickets");
+        return adminGiftCommand(tx, a, c);
+      }
       case "transfer_create":
       case "transfer_resolve":
       case "transfer_cancel": {

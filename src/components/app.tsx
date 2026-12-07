@@ -54,6 +54,7 @@ import { genders, ageBands } from "@/lib/demographics";
 import { TicketWallet, Organizations } from "./ticket-wallet";
 import { OrganizationPayments } from "./organization-payments";
 import { OwnerMaintenance } from "./owner-maintenance";
+import { AdminTicketManagement } from "./admin-ticket-management";
 import { Preprints } from "./preprints";
 import { landingPage } from "@/lib/landing-page";
 import { purchaseReturn } from "@/lib/purchase-return";
@@ -428,6 +429,9 @@ export function App() {
     ...(manage
       ? [{ href: "/admin/events", label: "Mis eventos", icon: CalendarDays }]
       : []),
+    ...(data.permissions.admin
+      ? [{ href: "/admin/orders", label: "Ventas y entradas", icon: Ticket }]
+      : []),
     ...(data.permissions.sell.length
       ? [
           { href: "/box-office", label: "Taquilla", icon: ShoppingBag },
@@ -492,6 +496,15 @@ export function App() {
     screen = <TicketWallet />;
   else if (path.startsWith("/account/orders/"))
     screen = <Orders customer orderId={path.split("/")[3]} />;
+  else if (path === "/admin/orders" && data.permissions.admin)
+    screen = <Orders />;
+  else if (path.startsWith("/admin/orders/") && data.permissions.admin)
+    screen = (
+      <AdminTicketManagement
+        key={path.split("/")[3]}
+        orderId={path.split("/")[3]}
+      />
+    );
   else if (path === "/admin/maintenance" && data.owner_maintenance)
     screen = <OwnerMaintenance />;
   else if (path === "/admin" && overview) screen = <Dashboard />;
@@ -1317,6 +1330,11 @@ export function OrderTable({ orders }: { orders: Row[] }) {
               </td>
               <td>{day(o.created_at)}</td>
               <td>
+                {data.permissions.admin && (
+                  <Link className="btn small" href={`/admin/orders/${o.id}`}>
+                    Administrar venta
+                  </Link>
+                )}
                 <Link
                   className="btn small"
                   href={

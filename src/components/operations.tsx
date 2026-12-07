@@ -1486,6 +1486,7 @@ export function Orders({
 }) {
   const { data, run, busy } = useApp();
   const [selected, setSelected] = useState(""),
+    [search, setSearch] = useState(""),
     [showTests, setShowTests] = useState(false),
     [ticketIds, setTicketIds] = useState<string[]>([]),
     [amount, setAmount] = useState(""),
@@ -1494,6 +1495,24 @@ export function Orders({
   const orders = data.orders.filter(
       (o) =>
         (!eventId || o.event_id === eventId) &&
+        (!search.trim() ||
+          [
+            o.id,
+            o.buyer_name,
+            o.buyer_email,
+            ...data.tickets
+              .filter((t) => t.order_id === o.id)
+              .flatMap((t) => [
+                t.visible_number,
+                t.security_serial,
+                data.people.find((p) => p.id === t.owner_user_id)?.name,
+                data.people.find((p) => p.id === t.owner_user_id)?.email,
+              ]),
+          ].some((value) =>
+            String(value ?? "")
+              .toLowerCase()
+              .includes(search.trim().toLowerCase()),
+          )) &&
         (!orderId || o.id === orderId) &&
         (customer || orderId || showTests || !o.is_test) &&
         (!customer || o.buyer_user_id === data.actor?.id),
@@ -1514,6 +1533,15 @@ export function Orders({
         />
       )}
       <section className="panel">
+        {!customer && (
+          <Field
+            name="search_orders"
+            label="Buscar ventas por comprador, correo, orden, número o serial"
+            required={false}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        )}
         {!customer && (
           <label>
             <input
@@ -1552,6 +1580,14 @@ export function Orders({
           {order && (
             <>
               <div className="buttons">
+                {data.permissions.admin && (
+                  <Link
+                    className="btn primary"
+                    href={`/admin/orders/${order.id}`}
+                  >
+                    Administrar transacciones, regalos y QR
+                  </Link>
+                )}
                 {data.permissions.admin && (
                   <button
                     className="btn small"

@@ -2,6 +2,31 @@ export const auditOperations: Record<
   string,
   { label: string; description: string }
 > = {
+  admin_gift_assign: {
+    label: "Regalo asignado directamente a una cuenta existente",
+    description:
+      "El administrador global revocó un regalo no aceptado y asignó sus entradas con QR nuevos, sin solicitar aceptación ni crear otro cobro. Conserva la venta original y registra destinatario, motivo y verificación de edad.",
+  },
+  admin_ticket_qr_viewed: {
+    label: "QR consultado por administrador global",
+    description:
+      "Consulta privada de una credencial, incluido su estado de ingreso; no cambia titularidad ni valida acceso.",
+  },
+  admin_gift_correct: {
+    label: "Destinatario corregido por administrador global",
+    description:
+      "Revoca la entrega anterior y sus QR, devuelve titularidad al remitente y crea una nueva entrega pendiente de aceptación, con motivo e historial.",
+  },
+  admin_gift_cancel: {
+    label: "Entrega cancelada por administrador global",
+    description:
+      "Devuelve las entradas vigentes al remitente con QR renovados; no realiza devolución de dinero.",
+  },
+  admin_gift_resend: {
+    label: "Correo de entrega reenviado por administrador global",
+    description:
+      "Encola el aviso de aceptación o las entradas del titular confirmado. Si se solicita renovar, invalida los QR anteriores.",
+  },
   payment_customer_limit_review: {
     label: "Pago aprobado pendiente por limite de boletas",
     description:

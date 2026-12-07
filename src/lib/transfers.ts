@@ -22,14 +22,18 @@ export async function notifyAccount(
     ],
   );
 }
-async function rotate(tx: Tx, t: Row, owner: string | null = t.owner_user_id) {
+export async function rotate(
+  tx: Tx,
+  t: Row,
+  owner: string | null = t.owner_user_id,
+) {
   const credential = token();
   await tx.query(
     "UPDATE tickets SET owner_user_id=$2,credential_hash=$3,credential_encrypted=$4,credential_version=credential_version+1 WHERE id=$1",
     [t.id, owner, hash(credential), encrypt(credential)],
   );
 }
-async function revokeOrderLinks(tx: Tx, tickets: Row[]) {
+export async function revokeOrderLinks(tx: Tx, tickets: Row[]) {
   for (const id of new Set(tickets.map((t) => t.order_id))) {
     const share = token();
     await tx.query(
