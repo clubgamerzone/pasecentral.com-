@@ -19,6 +19,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
   const { data, run, busy, navigate } = useApp();
   const params = useSearchParams();
   const initialEvent = params.get("event");
+  const [complimentary, setComplimentary] = useState(false);
   const [quick, setQuick] = useState(true);
   const [event, setEvent] = useState(
     data.permissions.sell.includes(initialEvent ?? "")
@@ -26,6 +27,9 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
       : (data.permissions.sell[0] ?? ""),
   );
   const [activation, setActivation] = useState<ActivationTarget | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchFilter, setBatchFilter] = useState("");
+  const [ticketSearch, setTicketSearch] = useState("");
   const [inventory, setInventory] = useState<Row | null>(null),
     [error, setError] = useState("");
   const mode = salesOnly ? "activate" : "stock";
@@ -40,15 +44,19 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
     [digital, setDigital] = useState(false),
     [cash, setCash] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const refreshRequest = useRef(0);
   const load = useCallback(async () => {
     if (!event) return;
-    const r = await fetch(`/api/preprints?event_id=${event}`, {
-      cache: "no-store",
-    });
+    const r = await fetch(
+      `/api/preprints?event_id=${event}${batchFilter ? `&batch_id=${batchFilter}` : ""}`,
+      {
+        cache: "no-store",
+      },
+    );
     const b = await r.json();
     if (!r.ok) throw new Error(b.error ?? "No se pudo consultar el inventario");
     return b;
-  }, [event]);
+  }, [event, batchFilter]);
   useEffect(() => {
     if (salesOnly) return;
     let active = true;
@@ -67,11 +75,15 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
     };
   }, [load, salesOnly]);
   const refresh = async () => {
+    const request = ++refreshRequest.current;
     setError("");
     try {
-      setInventory(await load());
+      const latest = await load();
+      if (request !== refreshRequest.current) return;
+      setInventory(latest);
+      setSelectedIds([]);
     } catch (e) {
-      setError((e as Error).message);
+      if (request === refreshRequest.current) setError((e as Error).message);
     }
   };
   const manager = data.permissions.manage.includes(event);
@@ -79,12 +91,13 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
     (t) =>
       t.event_id === event &&
       t.active &&
-      data.phases.some(
-        (p) =>
-          p.ticket_type_id === t.id &&
-          p.active &&
-          ["box_office", "both"].includes(p.channel),
-      ),
+      (complimentary ||
+        data.phases.some(
+          (p) =>
+            p.ticket_type_id === t.id &&
+            p.active &&
+            ["box_office", "both"].includes(p.channel),
+        )),
   );
   const selectedTypeId = types.some((t) => t.id === typeId) ? typeId : "";
   const phases = data.phases.filter(
@@ -101,6 +114,25 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
       !s.closed_at,
   );
   const eventName = data.events.find((e) => e.id === event)?.title;
+  const detailTickets: Row[] = (inventory?.tickets ?? []).filter(
+    (t: Row) =>
+      (!batchFilter || t.batch_id === batchFilter) &&
+      (!ticketSearch.trim() ||
+        [
+          t.visible_number,
+          ticketCounter(t.event_sequence),
+          inventory?.batches.find((b: Row) => b.id === t.batch_id)?.name,
+        ].some((value) =>
+          String(value ?? "")
+            .toLowerCase()
+            .includes(ticketSearch.trim().toLowerCase()),
+        )),
+  );
+  const selectable = detailTickets.filter((t) => t.status === "stock");
+  const selection: Row[] = (inventory?.tickets ?? []).filter(
+    (t: Row) => t.status === "stock" && selectedIds.includes(t.id),
+  );
+  const selectionBatchIds = new Set(selection.map((t) => t.batch_id));
   async function lookup(cameraValue?: string) {
     setFound(null);
     const r = await run(
@@ -139,6 +171,10 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                 value={event}
                 onChange={(e) => {
                   setEvent(e.target.value);
+                  refreshRequest.current++;
+                  setSelectedIds([]);
+                  setBatchFilter("");
+                  setTicketSearch("");
                   setInventory(null);
                   setFound(null);
                   setCredential("");
@@ -253,7 +289,11 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                   </p>
                   <div className="summary-line total">
                     <span>Precio impreso · {found.phase_name}</span>
-                    <b>{money(found.unit_price_cop)}</b>
+                    <b>
+                      {found.complimentary
+                        ? "Cortesía"
+                        : money(found.unit_price_cop)}
+                    </b>
                   </div>
                   {found.status !== "stock" ? (
                     <p role="alert" className="notice error">
@@ -270,7 +310,9 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                           {
                             action: "preprint_activate",
                             credential,
-                            method,
+                            method: found.complimentary
+                              ? "complimentary"
+                              : method,
                             verified: f.get("verified") === "on",
                             reference: String(f.get("reference") ?? ""),
                             buyer_name: String(f.get("buyer_name") ?? ""),
@@ -280,37 +322,45 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                             buyer_phone: String(f.get("buyer_phone") ?? ""),
                             idempotency_key: saleKey,
                           },
-                          "Venta confirmada. Boleta activada; todavía no ha ingresado.",
+                          found.complimentary
+                            ? "Cortesía activada sin cobro; todavía no ha ingresado."
+                            : "Venta confirmada. Boleta activada; todavía no ha ingresado.",
                         );
                         if (r) navigate(`/tickets/${r.order_id}`);
                       }}
                     >
-                      <label htmlFor="preprint-method">
-                        Medio de pago de la activación
-                      </label>
-                      <select
-                        id="preprint-method"
-                        value={method}
-                        onChange={(e) => setMethod(e.target.value)}
-                      >
-                        <option value="cash">Efectivo</option>
-                        <option value="transfer">
-                          Transferencia verificada
-                        </option>
-                      </select>
-                      {method === "cash" && !session && (
-                        <div className="notice">
-                          Necesitas caja abierta para cobrar efectivo.
-                          <button
-                            type="button"
-                            className="btn"
-                            onClick={() => setCash(true)}
+                      {!found.complimentary && (
+                        <>
+                          <label htmlFor="preprint-method">
+                            Medio de pago de la activación
+                          </label>
+                          <select
+                            id="preprint-method"
+                            value={method}
+                            onChange={(e) => setMethod(e.target.value)}
                           >
-                            Abrir caja
-                          </button>
-                        </div>
+                            <option value="cash">Efectivo</option>
+                            <option value="transfer">
+                              Transferencia verificada
+                            </option>
+                          </select>
+                        </>
                       )}
-                      {method === "transfer" && (
+                      {!found.complimentary &&
+                        method === "cash" &&
+                        !session && (
+                          <div className="notice">
+                            Necesitas caja abierta para cobrar efectivo.
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => setCash(true)}
+                            >
+                              Abrir caja
+                            </button>
+                          </div>
+                        )}
+                      {!found.complimentary && method === "transfer" && (
                         <>
                           <Field
                             name="reference"
@@ -356,9 +406,16 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                       </p>
                       <button
                         className="btn primary"
-                        disabled={busy || (method === "cash" && !session)}
+                        disabled={
+                          busy ||
+                          (found.complimentary
+                            ? !data.permissions.manage.includes(found.event_id)
+                            : method === "cash" && !session)
+                        }
                       >
-                        Confirmar cobro y activar boleta
+                        {found.complimentary
+                          ? "Activar cortesía sin cobro"
+                          : "Confirmar cobro y activar boleta"}
                       </button>
                     </form>
                   )}
@@ -392,7 +449,8 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                       action: "preprint_create",
                       event_id: event,
                       ticket_type_id: selectedTypeId,
-                      phase_id: phaseId,
+                      phase_id: complimentary ? undefined : phaseId,
+                      complimentary,
                       name: f.get("name"),
                       quantity: Number(f.get("quantity")),
                       assigned_to: f.get("assigned_to") || null,
@@ -406,6 +464,19 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                   }
                 }}
               >
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={complimentary}
+                    onChange={(e) => {
+                      setComplimentary(e.target.checked);
+                      setTypeId("");
+                      setPhaseId("");
+                      setCreateKey(browserId());
+                    }}
+                  />
+                  Lote de cortesía (sin cobro)
+                </label>
                 <div className="form-grid">
                   <Field
                     name="name"
@@ -441,21 +512,28 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                       ))}
                     </select>
                   </Field>
-                  <Field name="preprint-phase" label="Precio que se imprimirá">
-                    <select
-                      id="preprint-phase"
-                      required
-                      value={currentPhase?.id ?? ""}
-                      onChange={(e) => setPhaseId(e.target.value)}
+                  {!complimentary && (
+                    <Field
+                      name="preprint-phase"
+                      label="Precio que se imprimirá"
                     >
-                      <option value="">Selecciona una fase de taquilla</option>
-                      {phases.map((p) => (
-                        <option value={p.id} key={p.id}>
-                          {p.name} · {money(p.price_cop)}
+                      <select
+                        id="preprint-phase"
+                        required
+                        value={currentPhase?.id ?? ""}
+                        onChange={(e) => setPhaseId(e.target.value)}
+                      >
+                        <option value="">
+                          Selecciona una fase de taquilla
                         </option>
-                      ))}
-                    </select>
-                  </Field>
+                        {phases.map((p) => (
+                          <option value={p.id} key={p.id}>
+                            {p.name} · {money(p.price_cop)}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  )}
                   <Field name="assigned_to" label="Vendedor responsable">
                     <select id="assigned_to" name="assigned_to">
                       <option value="">Equipo autorizado de taquilla</option>
@@ -467,7 +545,13 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                     </select>
                   </Field>
                 </div>
-                {currentPhase && (
+                {complimentary && (
+                  <p className="notice">
+                    Se imprimirá Cortesía en lugar del precio. Reserva cupo y
+                    requiere activación por un gestor, sin cobro ni caja.
+                  </p>
+                )}
+                {!complimentary && currentPhase && (
                   <p className="notice">
                     Precio fijo por boleta: {money(currentPhase.price_cop)}. No
                     cambia al modificar la fase después de crear el lote.
@@ -475,7 +559,9 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                 )}
                 <button
                   className="btn primary"
-                  disabled={busy || !currentPhase}
+                  disabled={
+                    busy || !selectedTypeId || (!complimentary && !currentPhase)
+                  }
                 >
                   Crear lote y ver boletas
                 </button>
@@ -503,7 +589,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {inventory.batches.map((b: Row) => (
+                    {inventory!.batches.map((b: Row) => (
                       <tr key={b.id}>
                         <td>
                           <b>{b.name}</b>
@@ -512,7 +598,9 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                           {ticketCounter(b.last_sequence)}
                         </td>
                         <td>
-                          {money(b.unit_price_cop)}
+                          {b.complimentary
+                            ? "Cortesía"
+                            : money(b.unit_price_cop)}
                           <br />
                           {b.phase_name}
                         </td>
@@ -564,7 +652,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                             {b.stock > 0 && (
                               <button
                                 className="btn primary"
-                                disabled={busy}
+                                disabled={busy || (b.complimentary && !manager)}
                                 onClick={async () => {
                                   try {
                                     const response = await fetch(
@@ -590,6 +678,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                                       batchId: b.id,
                                       name: b.name,
                                       unitPrice: b.unit_price_cop,
+                                      complimentary: b.complimentary,
                                       ticketIds: ids,
                                     });
                                   } catch (e) {
@@ -645,6 +734,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                 eventId: event,
                 batchId: block.id,
                 ticketId: block.ticket_id,
+                ticketIds: block.ticket_ids,
                 name: block.name,
                 operation: block.operation ?? "deactivate",
               }}
@@ -662,10 +752,134 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                 Últimas 1.000 boletas de los lotes autorizados. El QR y su
                 secreto no se muestran en este listado.
               </p>
+              <div className="form-grid" style={{ marginTop: 16 }}>
+                <Field
+                  name="selection_batch"
+                  label="Filtrar boletas por lote"
+                  required={false}
+                >
+                  <select
+                    value={batchFilter}
+                    onChange={(e) => {
+                      setBatchFilter(e.target.value);
+                      refreshRequest.current++;
+                      setSelectedIds([]);
+                    }}
+                  >
+                    <option value="">Todos los lotes visibles</option>
+                    {inventory!.batches.map((b: Row) => (
+                      <option value={b.id} key={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  name="selection_search"
+                  label="Buscar boleta por número o lote"
+                  required={false}
+                  value={ticketSearch}
+                  onChange={(e) => {
+                    setTicketSearch(e.target.value);
+                    setSelectedIds([]);
+                  }}
+                />
+              </div>
+              <div
+                role="group"
+                aria-label="Acciones sobre boletas seleccionadas"
+                style={{ margin: "16px 0" }}
+              >
+                <p role="status">
+                  {selection.length} boletas seleccionadas · máximo 300
+                </p>
+                <div className="buttons">
+                  <button
+                    className="btn"
+                    disabled={
+                      busy || !selectable.length || selectable.length > 300
+                    }
+                    onClick={() => setSelectedIds(selectable.map((t) => t.id))}
+                  >
+                    Seleccionar pendientes visibles ({selectable.length})
+                  </button>
+                  <button
+                    className="btn"
+                    disabled={busy || !selectedIds.length}
+                    onClick={() => setSelectedIds([])}
+                  >
+                    Limpiar selección
+                  </button>
+                  <button
+                    className="btn primary"
+                    disabled={
+                      busy ||
+                      !selection.length ||
+                      selectionBatchIds.size !== 1 ||
+                      (!manager &&
+                        selection.some(
+                          (t) =>
+                            inventory!.batches.find(
+                              (b: Row) => b.id === t.batch_id,
+                            )?.complimentary,
+                        ))
+                    }
+                    onClick={() => {
+                      const batch = inventory!.batches.find(
+                        (b: Row) => b.id === selection[0].batch_id,
+                      );
+                      setActivation({
+                        eventId: event,
+                        batchId: batch.id,
+                        name: `${selection.length} boletas seleccionadas · ${batch.name}`,
+                        unitPrice: batch.unit_price_cop,
+                        complimentary: batch.complimentary,
+                        ticketIds: selection.map((t) => t.id),
+                        selection: true,
+                      });
+                    }}
+                  >
+                    Activar seleccionadas ({selection.length})
+                  </button>
+                  {manager && (
+                    <button
+                      className="btn danger"
+                      disabled={busy || !selection.length}
+                      onClick={() =>
+                        setBlock({
+                          id: selection[0].batch_id,
+                          name: `${selection.length} boletas seleccionadas`,
+                          ticket_ids: selection.map((t) => t.id),
+                        })
+                      }
+                    >
+                      Desactivar seleccionadas ({selection.length})
+                    </button>
+                  )}
+                </div>
+                <p className="helper">
+                  Para activar, selecciona boletas de un mismo lote y confirma
+                  su cobro. Desactivar bloquea definitivamente solo las
+                  seleccionadas sin vender; las vendidas se gestionan desde
+                  Ventas y entradas.
+                </p>
+                {selectionBatchIds.size > 1 && (
+                  <p className="notice">
+                    La selección contiene varios lotes. Selecciona un solo lote
+                    para activar con su precio correspondiente.
+                  </p>
+                )}
+                {selectable.length > 300 && (
+                  <p className="helper">
+                    Filtra un lote o marca hasta 300 boletas individualmente.
+                  </p>
+                )}
+              </div>
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
+                      <th>Seleccionar</th>
                       <th>Boleta</th>
                       <th>Estado</th>
                       <th>Activación</th>
@@ -673,8 +887,28 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {inventory!.tickets.map((t: Row) => (
+                    {detailTickets.map((t: Row) => (
                       <tr key={t.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Seleccionar boleta ${t.visible_number}`}
+                            checked={selection.some((s) => s.id === t.id)}
+                            disabled={
+                              busy ||
+                              t.status !== "stock" ||
+                              (!selectedIds.includes(t.id) &&
+                                selectedIds.length >= 300)
+                            }
+                            onChange={(e) =>
+                              setSelectedIds((ids) =>
+                                e.target.checked
+                                  ? [...ids, t.id]
+                                  : ids.filter((id) => id !== t.id),
+                              )
+                            }
+                          />
+                        </td>
                         <td>{t.visible_number}</td>
                         <td>
                           {t.status === "stock"
@@ -705,6 +939,7 @@ export function Preprints({ salesOnly = false }: { salesOnly?: boolean }) {
                                   batchId: t.batch_id,
                                   name: t.visible_number,
                                   unitPrice: batch.unit_price_cop,
+                                  complimentary: batch.complimentary,
                                   ticketIds: [t.id],
                                 });
                               }}

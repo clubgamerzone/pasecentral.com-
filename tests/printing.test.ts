@@ -42,6 +42,29 @@ beforeAll(async () => {
   ticket.layout = await renderTicketLayout(ticket, event);
 });
 describe("boleta doble", () => {
+  it("rotula cortesía por clasificación sin alterar QR ni el talón inferior", async () => {
+    const free = { ...ticket, phase_name: "Cortesía", unit_price_cop: 0 };
+    const paid = await renderTicketLayout(free, event);
+    const courtesy = await renderTicketLayout(
+      { ...free, complimentary: true },
+      event,
+    );
+    expect(courtesy.halves[0].hex).not.toBe(paid.halves[0].hex);
+    expect(courtesy.halves[1]).toEqual(paid.halves[1]);
+    const pixels = await sharp(
+      Buffer.from(courtesy.image.split(",")[1], "base64"),
+    )
+      .extract({ left: 352 * 4, top: 53 * 4, width: 176 * 4, height: 176 * 4 })
+      .grayscale()
+      .raw()
+      .toBuffer();
+    const bitmap = new BinaryBitmap(
+      new HybridBinarizer(
+        new RGBLuminanceSource(new Uint8ClampedArray(pixels), 704, 704),
+      ),
+    );
+    expect(new QRCodeReader().decode(bitmap).getText()).toBe(ticket.credential);
+  });
   it("el QR a la derecha sigue decodificando en digital y térmico aun con datos izquierdos largos", async () => {
     const layout = await renderTicketLayout(
       { ...ticket, type_name: "W".repeat(40), phase_name: "W".repeat(60) },

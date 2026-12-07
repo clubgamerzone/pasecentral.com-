@@ -4,13 +4,14 @@ import { useApp, money, Field } from "./app";
 import { preprintOrderSize } from "@/lib/preprint-sale";
 import { browserId } from "@/lib/browser-id";
 import { OpenCashDialog } from "./cash-opening";
-
 export type ActivationTarget = {
   eventId: string;
   batchId: string;
   ticketIds: string[];
   name: string;
   unitPrice: number;
+  selection?: boolean;
+  complimentary?: boolean;
 };
 export function PreprintActivationDialog({
   target,
@@ -51,24 +52,41 @@ export function PreprintActivationDialog({
       }}
     >
       <h2 id="preprint-activation-title">
-        {target.ticketIds.length === 1 ? "Activar boleta" : "Activar lote"}
+        {target.selection
+          ? "Activar boletas seleccionadas"
+          : target.ticketIds.length === 1
+            ? "Activar boleta"
+            : "Activar lote"}
       </h2>
       <p>
         <strong>{target.name}</strong>
       </p>
       <p>
-        {target.ticketIds.length} boletas × {money(target.unitPrice)} ={" "}
-        <strong>{money(target.unitPrice * target.ticketIds.length)}</strong>
+        {target.complimentary ? (
+          <>
+            {target.ticketIds.length} boletas de <strong>Cortesía</strong> · sin
+            cobro
+          </>
+        ) : (
+          <>
+            {target.ticketIds.length} boletas × {money(target.unitPrice)} ={" "}
+            <strong>{money(target.unitPrice * target.ticketIds.length)}</strong>
+          </>
+        )}
       </p>
       <p className="notice">
-        Esta acción registra las ventas y su cobro. Conserva los números,
-        seriales y QR impresos y habilita un ingreso por boleta. Imprimir no
-        activa boletas.
+        {target.complimentary
+          ? "Esta acción registra cortesías sin cobro ni movimiento de caja."
+          : "Esta acción registra las ventas y su cobro."}{" "}
+        Conserva los números, seriales y QR impresos y habilita un ingreso por
+        boleta. Imprimir no activa boletas.
       </p>
       <p>
         Se registrarán {Math.ceil(target.ticketIds.length / orderSize)} órdenes
         de hasta {orderSize} boletas, respetando el límite del evento. El
-        importe total se registra una sola vez, distribuido entre esas órdenes.
+        {target.complimentary
+          ? "valor de las órdenes será cero."
+          : "importe total se registra una sola vez, distribuido entre esas órdenes."}
       </p>
       <form
         onSubmit={async (e) => {
@@ -81,30 +99,34 @@ export function PreprintActivationDialog({
               event_id: target.eventId,
               batch_id: target.batchId,
               ticket_ids: target.ticketIds,
-              method,
+              method: target.complimentary ? "complimentary" : method,
               reference: String(values.get("reference") ?? ""),
               verified:
                 method === "transfer" && values.get("verified") === "on",
               confirmed: true,
               idempotency_key: key,
             },
-            "Venta registrada y boletas activadas",
+            target.complimentary
+              ? "Cortesías activadas sin cobro"
+              : "Venta registrada y boletas activadas",
             setError,
           );
           if (result) onDone();
         }}
       >
-        <Field name="activation_method" label="Medio del cobro">
-          <select
-            value={method}
-            disabled={busy}
-            onChange={(e) => setMethod(e.target.value)}
-          >
-            <option value="cash">Efectivo</option>
-            <option value="transfer">Transferencia verificada</option>
-          </select>
-        </Field>
-        {method === "transfer" && (
+        {!target.complimentary && (
+          <Field name="activation_method" label="Medio del cobro">
+            <select
+              value={method}
+              disabled={busy}
+              onChange={(e) => setMethod(e.target.value)}
+            >
+              <option value="cash">Efectivo</option>
+              <option value="transfer">Transferencia verificada</option>
+            </select>
+          </Field>
+        )}
+        {!target.complimentary && method === "transfer" && (
           <>
             <Field
               name="reference"
@@ -117,7 +139,7 @@ export function PreprintActivationDialog({
             </label>
           </>
         )}
-        {method === "cash" && !session && (
+        {!target.complimentary && method === "cash" && !session && (
           <div className="notice">
             Abre tu caja de este evento antes de registrar efectivo.{" "}
             <button
@@ -132,10 +154,10 @@ export function PreprintActivationDialog({
         )}
         <label className="inline-check">
           <input type="checkbox" required disabled={busy} />
-          Confirmo el cobro total y la activación de {
-            target.ticketIds.length
-          }{" "}
-          boletas
+          {target.complimentary
+            ? "Confirmo la entrega sin cobro y activación de"
+            : "Confirmo el cobro total y la activación de"}{" "}
+          {target.ticketIds.length} boletas
         </label>
         {error && (
           <p className="notice error" role="alert">
@@ -145,9 +167,15 @@ export function PreprintActivationDialog({
         <div className="buttons">
           <button
             className="btn primary"
-            disabled={busy || (method === "cash" && !session)}
+            disabled={
+              busy || (!target.complimentary && method === "cash" && !session)
+            }
           >
-            {busy ? "Registrando venta…" : "Confirmar cobro y activar"}
+            {busy
+              ? "Registrando…"
+              : target.complimentary
+                ? "Activar cortesías sin cobro"
+                : "Confirmar cobro y activar"}
           </button>
           <button
             className="btn"

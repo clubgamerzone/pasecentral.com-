@@ -5,6 +5,7 @@ export type PreprintActionTarget = {
   eventId: string;
   batchId: string;
   ticketId?: string;
+  ticketIds?: string[];
   name: string;
   operation: "deactivate" | "delete";
 };
@@ -27,12 +28,19 @@ export function PreprintActionDialog({
     <dialog
       ref={dialog}
       className="panel capacity-dialog no-print"
-      onCancel={onClose}
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+        else onClose();
+      }}
       aria-labelledby="preprint-action-title"
     >
       <h2 id="preprint-action-title">
         {deleting ? "Eliminar" : "Desactivar"}{" "}
-        {target.ticketId ? "boleta" : "lote"}
+        {target.ticketIds
+          ? "boletas seleccionadas"
+          : target.ticketId
+            ? "boleta"
+            : "lote"}
       </h2>
       <p>
         <strong>{target.name}</strong>
@@ -48,10 +56,17 @@ export function PreprintActionDialog({
           const reason = String(new FormData(e.currentTarget).get("reason"));
           const r = await run(
             {
-              action: deleting ? "preprint_delete" : "preprint_block",
+              action: deleting
+                ? "preprint_delete"
+                : target.ticketIds
+                  ? "preprint_block_selection"
+                  : "preprint_block",
               event_id: target.eventId,
               batch_id: target.batchId,
               ticket_id: target.ticketId,
+              ...(target.ticketIds
+                ? { ticket_ids: target.ticketIds, confirmed: true }
+                : {}),
               reason,
               ...(deleting ? { confirmed: true } : {}),
             },

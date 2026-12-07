@@ -358,7 +358,8 @@ export const commands = z.discriminatedUnion("action", [
     action: z.literal("preprint_create"),
     event_id: id,
     ticket_type_id: id,
-    phase_id: id,
+    phase_id: id.optional(),
+    complimentary: z.boolean().default(false),
     name: z.string().trim().min(1).max(100),
     quantity: z.coerce.number().int().min(1).max(300),
     assigned_to: id.nullable().default(null),
@@ -371,7 +372,7 @@ export const commands = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("preprint_activate"),
     credential: z.string().trim().min(1).max(1000),
-    method: z.enum(["cash", "transfer"]),
+    method: z.enum(["cash", "transfer", "complimentary"]),
     reference: z.string().max(300).optional(),
     verified: z.boolean().default(false),
     buyer_name: z.string().max(300).optional(),
@@ -388,7 +389,7 @@ export const commands = z.discriminatedUnion("action", [
       .min(1)
       .max(300)
       .refine((ids) => new Set(ids).size === ids.length, "Boletas repetidas"),
-    method: z.enum(["cash", "transfer"]),
+    method: z.enum(["cash", "transfer", "complimentary"]),
     reference: z.string().trim().max(300).optional(),
     verified: z.boolean().default(false),
     confirmed: z.literal(true),
@@ -400,6 +401,17 @@ export const commands = z.discriminatedUnion("action", [
     batch_id: id,
     ticket_id: id.optional(),
     reason: text,
+  }),
+  z.object({
+    action: z.literal("preprint_block_selection"),
+    event_id: id,
+    ticket_ids: z
+      .array(id)
+      .min(1)
+      .max(300)
+      .refine((ids) => new Set(ids).size === ids.length, "Boletas repetidas"),
+    reason: text,
+    confirmed: z.literal(true),
   }),
   z.object({
     action: z.literal("preprint_assign"),

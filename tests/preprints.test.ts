@@ -62,6 +62,133 @@ const activate = (credential: string, extra: Record<string, unknown> = {}) =>
     idempotency_key: randomUUID(),
     ...extra,
   });
+
+it("prepara y activa cortesías sin fase, caja ni cobro; conserva QR y controla permisos", async () => {
+  const { batch_id, doc } = await batch(3, {
+    complimentary: true,
+    phase_id: undefined,
+  });
+  expect(doc.tickets[0]).toMatchObject({
+    complimentary: true,
+    phase_name: "Cortesía",
+    unit_price_cop: 0,
+  });
+  expect(
+    (await preprintInventory(db, admin, e1)).batches.find(
+      (b) => b.id === batch_id,
+    )?.complimentary,
+  ).toBe(true);
+  await expect(
+    activate(doc.tickets[0].credential, { method: "complimentary" }),
+  ).rejects.toThrow();
+  await expect(
+    execute(db, admin, {
+      action: "preprint_activate",
+      credential: doc.tickets[0].credential,
+      method: "cash",
+      idempotency_key: randomUUID(),
+    }),
+  ).rejects.toThrow(/medio de activación/);
+  const key = randomUUID();
+  const command = {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id,
+    ticket_ids: doc.tickets.slice(0, 2).map((t) => t.id),
+    method: "complimentary",
+    confirmed: true,
+    idempotency_key: key,
+  };
+  const r = await execute(db, admin, command);
+  expect((await execute(db, admin, command)).already_processed).toBe(true);
+  expect(
+    await one(db, "SELECT channel,total_cop,status FROM orders WHERE id=$1", [
+      r.order_id,
+    ]),
+  ).toMatchObject({
+    channel: "complimentary",
+    total_cop: 0,
+    status: "confirmed",
+  });
+  expect(
+    await one(db, "SELECT method,amount_cop FROM payments WHERE order_id=$1", [
+      r.order_id,
+    ]),
+  ).toMatchObject({ method: "complimentary", amount_cop: 0 });
+  expect(
+    (await one(db, "SELECT count(*)::int AS n FROM cash_movements")).n,
+  ).toBe(0);
+  const issued = await ticketDocument(db, admin, r.order_id);
+  expect(issued.tickets.map((t) => t.credential).sort()).toEqual(
+    doc.tickets
+      .slice(0, 2)
+      .map((t) => t.credential)
+      .sort(),
+  );
+  const single = await execute(db, admin, {
+    action: "preprint_activate",
+    credential: doc.tickets[2].credential,
+    method: "complimentary",
+    idempotency_key: randomUUID(),
+  });
+  expect(single.complimentary).toBe(true);
+  expect((await scan(doc.tickets[2].credential)).result).toBe("accepted");
+});
+
+it("activa 300 cortesías una sola vez en órdenes limitadas sin movimiento de dinero", async () => {
+  await db.query(
+    "UPDATE events SET capacity=500,max_tickets_per_order=80 WHERE id=$1",
+    [e1],
+  );
+  await db.query("UPDATE ticket_types SET capacity=500 WHERE event_id=$1", [
+    e1,
+  ]);
+  const b = await batch(300, { complimentary: true, phase_id: undefined });
+  const command = {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_ids: b.doc.tickets.map((t) => t.id),
+    method: "complimentary",
+    confirmed: true,
+    idempotency_key: randomUUID(),
+  };
+  const result = await execute(db, admin, command);
+  expect(result.order_ids).toHaveLength(4);
+  expect((await execute(db, admin, command)).order_ids).toEqual(
+    result.order_ids,
+  );
+  expect(
+    await one(
+      db,
+      "SELECT sum(quantity)::int AS n,max(quantity)::int AS largest,sum(line_total_cop)::int AS total FROM order_items WHERE order_id=ANY($1::uuid[])",
+      [result.order_ids],
+    ),
+  ).toMatchObject({ n: 300, largest: 80, total: 0 });
+  expect(
+    (await one(db, "SELECT count(*)::int AS n FROM cash_movements")).n,
+  ).toBe(0);
+});
+
+it("no permite convertir una boleta pagada, ni una fase gratuita, en cortesía", async () => {
+  const paid = await batch(1);
+  await expect(
+    execute(db, admin, {
+      action: "preprint_activate",
+      credential: paid.doc.tickets[0].credential,
+      method: "complimentary",
+      idempotency_key: randomUUID(),
+    }),
+  ).rejects.toThrow(/medio de activación/);
+  await db.query("UPDATE pricing_phases SET price_cop=0 WHERE id=$1", [
+    paid.c.phase_id,
+  ]);
+  const free = await batch(1);
+  expect(free.doc.tickets[0].complimentary).toBe(false);
+  await expect(batch(1, { phase_id: undefined })).rejects.toThrow(
+    /fase de taquilla/,
+  );
+});
 const scan = (
   credential: string,
   extra: Record<string, unknown> = {},
@@ -75,6 +202,167 @@ const scan = (
     gate_label: "Puerta",
     ...extra,
   });
+it("desactiva solo una selección de varios lotes y libera únicamente su cupo sin crear ventas", async () => {
+  const a = await batch(3),
+    b = await batch(2);
+  const ids = [a.doc.tickets[0].id, b.doc.tickets[1].id];
+  const before = (await state(db, admin)).events.find(
+    (e) => e.id === e1,
+  )!.available;
+  const result = await execute(db, admin, {
+    action: "preprint_block_selection",
+    event_id: e1,
+    ticket_ids: ids,
+    reason: "Selección de papel defectuoso",
+    confirmed: true,
+  });
+  expect(result.blocked).toBe(2);
+  const rows = (
+    await db.query("SELECT id,status FROM preprinted_tickets ORDER BY id")
+  ).rows;
+  expect(
+    rows
+      .filter((p) => p.status === "blocked")
+      .map((p) => p.id)
+      .sort(),
+  ).toEqual(ids.sort());
+  expect(rows.filter((p) => p.status === "stock")).toHaveLength(3);
+  expect(
+    (await state(db, admin)).events.find((e) => e.id === e1)!.available,
+  ).toBe(before + 2);
+  expect((await one(db, "SELECT count(*)::int AS n FROM orders")).n).toBe(0);
+  expect(
+    (
+      await db.query(
+        "SELECT safe_metadata FROM audit_logs WHERE action='preprint_blocked'",
+      )
+    ).rows,
+  ).toHaveLength(2);
+  await expect(activate(a.doc.tickets[0].credential)).rejects.toThrow();
+});
+it("desactivación seleccionada rechaza vendedores, otro evento o filas inexistentes sin cambios parciales", async () => {
+  const b = await batch(2);
+  const command = {
+    action: "preprint_block_selection",
+    event_id: e1,
+    ticket_ids: [b.doc.tickets[0].id],
+    reason: "Motivo de control",
+    confirmed: true,
+  };
+  for (const actor of [box, access, customer])
+    await expect(execute(db, actor, command)).rejects.toMatchObject({
+      status: 403,
+    });
+  await expect(
+    execute(db, admin, { ...command, event_id: e2 }),
+  ).rejects.toMatchObject({ status: 409 });
+  await expect(
+    execute(db, admin, {
+      ...command,
+      ticket_ids: [...command.ticket_ids, randomUUID()],
+    }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(
+    (await preprintInventory(db, admin, e1)).tickets.every(
+      (t) => t.status === "stock",
+    ),
+  ).toBe(true);
+  expect(
+    (
+      await db.query(
+        "SELECT id FROM audit_logs WHERE action='preprint_blocked'",
+      )
+    ).rows,
+  ).toHaveLength(0);
+});
+it("una boleta ya vendida en selección impide bloquear las demás y conserva pagos", async () => {
+  const b = await batch(2);
+  await activate(b.doc.tickets[0].credential);
+  await expect(
+    execute(db, admin, {
+      action: "preprint_block_selection",
+      event_id: e1,
+      ticket_ids: b.doc.tickets.map((t) => t.id),
+      reason: "Selección desactualizada",
+      confirmed: true,
+    }),
+  ).rejects.toThrow("vendidas o desactivadas");
+  expect(
+    (
+      await one(db, "SELECT status FROM preprinted_tickets WHERE id=$1", [
+        b.doc.tickets[1].id,
+      ])
+    ).status,
+  ).toBe("stock");
+  expect((await one(db, "SELECT count(*)::int AS n FROM payments")).n).toBe(1);
+});
+it("desactivación seleccionada admite300 y exige selección única y confirmación", async () => {
+  await db.query("UPDATE events SET capacity=500 WHERE id=$1", [e1]);
+  await db.query("UPDATE ticket_types SET capacity=500 WHERE event_id=$1", [
+    e1,
+  ]);
+  const b = await batch(300);
+  const c = {
+    action: "preprint_block_selection",
+    event_id: e1,
+    ticket_ids: b.doc.tickets.map((t) => t.id),
+    reason: "Retiro de prueba",
+    confirmed: true,
+  };
+  expect(
+    commands.safeParse({ ...c, ticket_ids: [c.ticket_ids[0], c.ticket_ids[0]] })
+      .success,
+  ).toBe(false);
+  expect(
+    commands.safeParse({ ...c, ticket_ids: [...c.ticket_ids, randomUUID()] })
+      .success,
+  ).toBe(false);
+  expect(commands.safeParse({ ...c, confirmed: false }).success).toBe(false);
+  expect((await execute(db, admin, c)).blocked).toBe(300);
+});
+it("activación de una selección no consecutiva cobra solo esas boletas y conserva los QR", async () => {
+  const b = await batch(5);
+  const ids = [b.doc.tickets[0].id, b.doc.tickets[3].id];
+  const before = (
+    await db.query(
+      "SELECT id,credential_hash FROM preprinted_tickets WHERE id=ANY($1::uuid[])",
+      [ids],
+    )
+  ).rows;
+  await execute(db, admin, {
+    action: "preprint_activate_selection",
+    event_id: e1,
+    batch_id: b.batch_id,
+    ticket_ids: ids,
+    method: "transfer",
+    verified: true,
+    reference: "VENTA-SELECCIONADA",
+    confirmed: true,
+    idempotency_key: randomUUID(),
+  });
+  const rows = (await preprintInventory(db, admin, e1)).tickets;
+  expect(
+    rows
+      .filter((t) => t.status === "activated")
+      .map((t) => t.id)
+      .sort(),
+  ).toEqual(ids.sort());
+  expect(rows.filter((t) => t.status === "stock")).toHaveLength(3);
+  expect(
+    (await one(db, "SELECT sum(amount_cop)::int AS amount FROM payments"))
+      .amount,
+  ).toBe(110000);
+  for (const t of before)
+    expect(
+      (
+        await one(
+          db,
+          "SELECT credential_hash FROM preprinted_tickets WHERE id=$1",
+          [t.id],
+        )
+      ).credential_hash,
+    ).toBe(t.credential_hash);
+});
 it("preparar lote aparta cupo y consecutivos, sin ventas/pagos/entradas; consultas no filtran QR", async () => {
   const before = (await state(db, admin)).events.find(
     (e) => e.id === e1,

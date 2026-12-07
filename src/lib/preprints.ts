@@ -1,3 +1,4 @@
+import { isCourtesyPreprint } from "./preprint-kind";
 import { preprintOrderSize } from "./preprint-sale";
 import { createHash, randomUUID } from "node:crypto";
 import type { DB, Tx, Row } from "./db";
@@ -40,6 +41,13 @@ async function assignee(tx: Tx, userId: string | null, eventId: string) {
   )
     fail("La cuenta del responsable fue eliminada");
 }
+function activationMethod(batch: Row, method: string) {
+  if ((method === "complimentary") !== isCourtesyPreprint(batch))
+    fail(
+      "El medio de activación no corresponde al lote. Usa Cortesía solo para lotes de cortesía",
+      409,
+    );
+}
 function safe(p: Row) {
   return {
     id: p.id,
@@ -49,6 +57,7 @@ function safe(p: Row) {
     type_name: p.type_name,
     phase_name: p.phase_name,
     unit_price_cop: p.unit_price_cop,
+    complimentary: isCourtesyPreprint(p),
     visible_number: p.visible_number,
     event_sequence: p.event_sequence,
     status: p.status,
@@ -108,11 +117,15 @@ export async function preprintCommand(
       "SELECT * FROM ticket_types WHERE id=$1 AND event_id=$2 AND active",
       [c.ticket_type_id, e.id],
     );
-    const phase = await one(
-      tx,
-      "SELECT * FROM pricing_phases WHERE id=$1 AND ticket_type_id=$2 AND channel IN ('box_office','both') AND active",
-      [c.phase_id, t.id],
-    );
+    if (!c.complimentary && !c.phase_id)
+      fail("Selecciona una fase de taquilla");
+    const phase = c.complimentary
+      ? { id: null, name: "Cortesía", price_cop: 0 }
+      : await one(
+          tx,
+          "SELECT * FROM pricing_phases WHERE id=$1 AND ticket_type_id=$2 AND channel IN ('box_office','both') AND active",
+          [c.phase_id, t.id],
+        );
     const batch = await one(
       tx,
       `INSERT INTO preprint_batches(event_id,ticket_type_id,name,type_name,phase_name,pricing_phase_id,unit_price_cop,quantity,assigned_to,created_by,request_key)
@@ -160,6 +173,38 @@ export async function preprintCommand(
     });
     return { batch_id: batch.id };
   }
+  if (c.action === "preprint_block_selection") {
+    await permit(tx, a, c.event_id, "manage");
+    await lockEvent(tx, c.event_id);
+    const rows = (
+      await tx.query(
+        "SELECT id,batch_id,status FROM preprinted_tickets WHERE event_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE",
+        [c.event_id, c.ticket_ids],
+      )
+    ).rows;
+    if (rows.length !== c.ticket_ids.length)
+      fail(
+        "Hay boletas ajenas al evento o que ya no existen. Actualiza la selección",
+        409,
+      );
+    if (rows.some((p) => p.status !== "stock"))
+      fail(
+        "Solo se desactivan boletas sin activar. La selección contiene boletas vendidas o desactivadas; actualiza el inventario",
+        409,
+      );
+    await tx.query(
+      "UPDATE preprinted_tickets SET status='blocked',blocked_by=$2,blocked_at=now(),block_reason=$3 WHERE id=ANY($1::uuid[])",
+      [c.ticket_ids, a.id, c.reason],
+    );
+    for (const batchId of new Set(rows.map((p) => p.batch_id)))
+      await audit(tx, a, "preprint_blocked", "preprint_batch", batchId, {
+        quantity: rows.filter((p) => p.batch_id === batchId).length,
+        reason: c.reason,
+        ticket_ids: rows.filter((p) => p.batch_id === batchId).map((p) => p.id),
+        selected: true,
+      });
+    return { blocked: rows.length };
+  }
   if (c.action === "preprint_activate_selection") {
     const event = await lockEvent(tx, c.event_id);
     const batch = await one(
@@ -168,6 +213,8 @@ export async function preprintCommand(
       [c.batch_id, c.event_id],
     );
     await allowed(tx, a, batch);
+    activationMethod(batch, c.method);
+    if (isCourtesyPreprint(batch)) await permit(tx, a, c.event_id, "manage");
     const selected = (
       await tx.query(
         `${lookupSql} WHERE p.batch_id=$1 AND p.id=ANY($2::uuid[]) ORDER BY p.id FOR UPDATE OF p`,
@@ -256,6 +303,9 @@ export async function preprintCommand(
           { ticket_type_id: batch.ticket_type_id, quantity: part.length },
         ],
         method: c.method,
+        reason: isCourtesyPreprint(batch)
+          ? `Lote de cortesía: ${batch.name}`
+          : undefined,
         reference: c.reference,
         verified: c.verified,
         idempotency_key: keys[index],
@@ -296,11 +346,14 @@ export async function preprintCommand(
     ]);
     await allowed(tx, a, p);
     if (c.action === "preprint_lookup") return safe(p);
+    activationMethod(p, c.method);
+    if (isCourtesyPreprint(p)) await permit(tx, a, p.event_id, "manage");
     const metadata = {
       event_id: p.event_id,
       visible_number: p.visible_number,
       event_sequence: p.event_sequence,
       unit_price_cop: p.unit_price_cop,
+      complimentary: isCourtesyPreprint(p),
       type_name: p.type_name,
     };
     if (p.status === "activated") {
@@ -330,6 +383,9 @@ export async function preprintCommand(
     const sale = commands.parse({
       ...c,
       action: "sell",
+      reason: isCourtesyPreprint(p)
+        ? `Lote de cortesía: ${p.batch_name}`
+        : undefined,
       event_id: p.event_id,
       items: [{ ticket_type_id: p.ticket_type_id, quantity: 1 }],
       demographics_consent: false,
@@ -548,7 +604,7 @@ export async function preprintInventory(
     const manager = await can(tx, a, eventId, "manage");
     const batches = (
       await tx.query(
-        `SELECT b.id,b.name,b.type_name,b.phase_name,b.unit_price_cop,b.quantity,b.assigned_to,b.created_at,r.name AS assigned_name,
+        `SELECT b.id,b.name,b.type_name,b.phase_name,b.pricing_phase_id,b.unit_price_cop,b.quantity,b.assigned_to,b.created_at,r.name AS assigned_name,
       count(*) FILTER(WHERE p.status='stock')::int AS stock,count(*) FILTER(WHERE p.status='blocked')::int AS blocked,
       count(*) FILTER(WHERE p.status='activated')::int AS activated,count(*) FILTER(WHERE t.status='used')::int AS used,
       min(p.event_sequence)::int AS first_sequence,max(p.event_sequence)::int AS last_sequence,(b.quantity-count(*))::int AS deleted_count
@@ -557,7 +613,7 @@ export async function preprintInventory(
       GROUP BY b.id,r.name ORDER BY b.created_at DESC`,
         [eventId, manager, a.id],
       )
-    ).rows;
+    ).rows.map((b): Row => ({ ...b, complimentary: isCourtesyPreprint(b) }));
     const tickets = (
       await tx.query(
         `SELECT p.id,p.batch_id,p.event_sequence,p.visible_number,p.status,p.activated_at,p.blocked_at,
@@ -615,6 +671,7 @@ export async function preprintDocument(
         ...{
           type_name: b.type_name,
           phase_name: b.phase_name,
+          pricing_phase_id: b.pricing_phase_id,
           unit_price_cop: b.unit_price_cop,
         },
       }),

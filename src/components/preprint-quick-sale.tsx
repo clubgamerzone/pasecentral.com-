@@ -101,7 +101,10 @@ export function PreprintQuickSale() {
           event: data.events.find((e) => e.id === sale.event_id)?.title,
           ok: true,
           order_id: sale.order_id,
-          message: "Venta confirmada · boleta activada",
+          complimentary: sale.complimentary,
+          message: sale.complimentary
+            ? "Cortesía activada sin cobro"
+            : "Venta confirmada · boleta activada",
           method,
         });
         pending.current = null;
@@ -152,6 +155,11 @@ export function PreprintQuickSale() {
       >
         <option value="cash">Efectivo recibido</option>
         <option value="transfer">Transferencia verificada</option>
+        {data.permissions.manage.length > 0 && (
+          <option value="complimentary">
+            Cortesía sin cobro (solo lotes de cortesía)
+          </option>
+        )}
       </select>
       {method === "transfer" && (
         <>
@@ -230,15 +238,22 @@ export function PreprintQuickSale() {
           {result.event && <p>{result.event}</p>}
           {result.number && (
             <p>
-              {result.number} · {money(result.price)}
+              {result.number} ·{" "}
+              {result.complimentary ? "Cortesía" : money(result.price)}
             </p>
           )}
           {result.ok && (
             <>
               <p>
-                Cobro registrado en{" "}
-                {result.method === "cash" ? "efectivo" : "transferencia"}. Lista
-                para validar en Acceso.
+                {result.complimentary ? (
+                  "Cortesía registrada sin cobro. Lista para validar en Acceso."
+                ) : (
+                  <>
+                    Cobro registrado en{" "}
+                    {result.method === "cash" ? "efectivo" : "transferencia"}.
+                    Lista para validar en Acceso.
+                  </>
+                )}
               </p>
               <Link className="btn" href={`/tickets/${result.order_id}`}>
                 Ver entrada vendida
@@ -276,7 +291,8 @@ export function PreprintQuickSale() {
           {result.event && <p>{result.event}</p>}
           {result.number && (
             <p>
-              {result.number} · {money(result.price)}
+              {result.number} ·{" "}
+              {result.complimentary ? "Cortesía" : money(result.price)}
             </p>
           )}
         </div>

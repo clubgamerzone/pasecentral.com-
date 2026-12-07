@@ -1244,6 +1244,7 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
       case "preprint_activate":
       case "preprint_activate_selection":
       case "preprint_block":
+      case "preprint_block_selection":
       case "preprint_delete":
       case "preprint_assign":
       case "preprint_print_request":
@@ -1692,6 +1693,7 @@ export async function ticketDocument(
       type_name: t.type_name,
       phase_name: t.phase_name,
       unit_price_cop: t.unit_price_cop,
+      complimentary: o.channel === "complimentary",
       credential: `pc:${decrypt(t.credential_encrypted)}`,
     }));
     return {

@@ -879,3 +879,8 @@ admin_gift_assign and DirectGiftAssignment in admin-tickets.ts/admin-ticket-mana
 # Ticket layout (2026-12-07, local)
 
 Control superior de boleta: datos/valor a izquierda y QR a derecha, con margen y módulo preservados; render único en ticket-layout.ts y ancho de texto en ticket-font.ts. Script y PNG de vista previa ficticia: scripts/render-ticket-layout-preview.ts, docs/design/boleta-datos-izquierda-qr-derecha-preview.png. Guía docs/TICKET_LAYOUT_RIGHT_QR.md. Sin publicación ni impresión.
+# Preprinted selection (2026-12-07, local)
+
+Detalle de boletas en /box-office/preprints: filtros/casillas, Activar seleccionadas con cobro existente de un lote y Desactivar seleccionadas para pendientes de uno/varios lotes. preprint_block_selection valida300UUID únicos/evento/stock/gestor en una transacción; no anula ventas ni reactiva bloqueadas. Código preprints.tsx/preprint-actions.tsx/preprint-activation.tsx y lib/preprints/validation/service; guía docs/PREPRINT_SELECTION.md. Sin migración/publicación.
+
+- Lotes de cortesía (2026-12-07, publicación solicitada): casilla Lote de cortesía en Preparar nuevo lote, 1–300 boletas sin fase de precio; snapshot de fase NULL/valor cero/Cortesía, discriminador preprint-kind.ts. Activación de gestor por selección/lote/lectura sin caja, canal/método complimentary, QR original y auditoría existentes. Render ticket-layout.ts muestra CORTESÍA en lugar del valor. Guía docs/PREPRINT_COURTESY.md, sin migración/dependencias nuevas; resultado del despliegue en PROGRESS.

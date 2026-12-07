@@ -55,6 +55,7 @@ export async function renderTicketLayout(
     hour: "2-digit",
     minute: "2-digit",
   });
+  const courtesy = ticket.complimentary === true && ticket.unit_price_cop === 0;
   const price = Number(ticket.unit_price_cop ?? 0).toLocaleString("es-CO");
   const text = (
     x: number,
@@ -93,9 +94,9 @@ export async function renderTicketLayout(
  ${qrImage}
  ${text(56, 65, 21, String(ticket.type_name).toUpperCase(), true, "start", 22, 270)}
  ${text(56, 87, 13, String(ticket.phase_name ?? "").toUpperCase(), false, "start", 30, 270)}
- ${text(56, 135, 35, `$ ${price}`, true)}${text(56, 163, 11, "LUGAR", true)}
+ ${text(56, 135, courtesy ? 29 : 35, courtesy ? "CORTESÍA" : `$ ${price}`, true)}${text(56, 163, 11, "LUGAR", true)}
  ${text(56, 185, 16, event.venue_name, true, "start", 30, 270)}${text(56, 206, 13, event.address, false, "start", 38, 270)}
- ${line(232)}${id(255)}${text(536, 269, 12, ticket.preprinted ? "ACTIVAR AL VENDER" : "UN SOLO INGRESO", true, "end")}${status}
+ ${line(232)}${id(255)}${text(536, 269, 12, ticket.preprinted ? (courtesy ? "ACTIVAR ANTES DE INGRESAR" : "ACTIVAR AL VENDER") : "UN SOLO INGRESO", true, "end")}${status}
  ${art ? `<image x="56" y="330" width="480" height="112" preserveAspectRatio="xMidYMid meet" href="${art}"/>` : text(296, 391, 26, event.title, true, "middle", 34)}
  ${text(296, 451, 10, "ENTRADA DE ACCESO · NO ES DOCUMENTO FISCAL", false, "middle")}
  ${text(56, 465, 11, "FECHA", true)}${text(56, 487, 18, day, true)}${text(356, 465, 11, "INICIO", true)}${text(356, 487, 18, hour, true)}
