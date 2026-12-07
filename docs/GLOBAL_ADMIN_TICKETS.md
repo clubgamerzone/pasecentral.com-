@@ -8,6 +8,20 @@ The owner now explicitly requests production deployment and test instructions. T
 
 The per-order **Entradas y titulares** table now separates **Canal y correo de compra**, **Cuenta titular actual**, and **Entrega pendiente** for every ticket. Online/taquilla/courtesy channel and original order email remain distinct from the current account holder. Pending gifts identify the original sender as temporary holder and show the intended recipient separately. Anonymous taquilla tickets show **Sin cuenta vinculada** even when the sale has a contact email; entering an email at taquilla never auto-links someone else's account. Global sales search also matches current holder name/email. All account/recipient fields remain in the admin-only detail endpoint; access-staff/public state is not expanded.
 
+### Verified publication
+
+Published main `88a178d3887aeff0a011c859a95d5fe2ac657510`, tree `45faaf0c1a66e419fe2fa4b323df057d9bfa0421`, identical to the validated local snapshot `5ad411ceda1e818f0c7916b3106516bd25941e25`. GitHub connector publication used a checked prior-head lease and no force; local main was fast-forwarded, source branch retained. Unrelated printer/preprint documentation changes were preserved. Vercel success: https://vercel.com/jds-projects-5cb9c772/pasecentral-demo/7aeLUJHDeBJDupkCirLsKc9BZrPZ ; production domain https://pasecentral.app . No migration/configuration change.
+
+Final source:281 unit tests/34 files,2 admin browser E2Es, lint, explicit typecheck and final production build passed. Includes a taquilla-email regression proving a contact address is not falsely reported as a linked account, plus global holder-email search in the browser.
+
+Production smoke26/26: login/events, actual served bundle containing direct assignment/correction/renewal and ownership columns, preserved QZ progress and camera policy, production without demo/private anonymous data, admin metadata/QR authorization401, no-store responses, QR origin403, all four gift commands401 anonymously, mobile/desktop width and no browser JS errors. Private scripts/reports: `.local/smoke-admin-ticket-production.mjs`, `.local/admin-ticket-production-smoke.json` and `.local/admin-ticket-production-release.json`. No authenticated production mutation, QR disclosure, assignment, check-in, sale, refund or customer email was performed by the agent. These live read-only checks do not prove recipient inbox receipt; authenticated workflows were tested with local fixtures.
+
+The owner's assignment scenario was checked read-only: three valid unused tickets in two pending gifts, intended existing account active/current-confirmed, declared age compatible, sufficient per-account allowance for all three. Exact identifiers are confined to private `.local/admin-gift-production-readonly.json` and eligibility report, not repository docs. An extra private SQL connection initially hit the session-pool capacity immediately after redeploy; a later retry completed with normal eligibility results. No connections were killed or database settings changed.
+
+For the production test, refresh/sign in globally, open each of the two relevant orders, select the existing account in Direct assignment, record the verified reason/eligibility and confirm once per gift. Then inspect each ticket's current-holder column, no pending delivery, and the recipient's Mis entradas. QR email can first appear pending; check worker/provider status and actual inbox separately. Do not test by scanning/consuming the live QR. Original purchase/charge remains.
+
+Remote GitHub Actions run47745323460/job146385685239 was still in progress at this publication note (lint/typecheck/unit passed; build then full browser/QZ stages pending). It is not declared successful here. Post-publication notes remain local to avoid a second deployment purely for documentation.
+
 ## Access and operation
 
 ### Direct assignment to an existing account (December 6 follow-up)

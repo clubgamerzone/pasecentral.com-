@@ -911,3 +911,13 @@ Validación final: 288/288 pruebas unitarias (34 archivos), lint y build de prod
 # 2026-12-07 — Lotes de cortesía y publicación de selección
 
 Propietario solicita crear lotes de cortesía sin precio y publicar al terminar, incluyendo la selección de preimpresas anterior. Creación de gestor sin fase, cupo reservado y QR inactivo hasta activación; activación individual/lote/selección o lector de Taquilla con método Cortesía. Canal y método complimentary, valor cero, sin caja/cobro; autorización y correspondencia tipo/método en servidor. Snapshot existente sin migración. Render compartido con CORTESÍA/ACTIVAR ANTES DE INGRESAR. Código, uso y pruebas en docs/PREPRINT_COURTESY.md. No se crean cortesías ni trabajos de impresión reales durante la publicación.
+
+Publicado main2ab5e499a8b5c33a5916754bb5eb1aacab397c21/árbol451823de79daf4a5cd76d8b626d42b1a28cd7f74 idéntico a fuente6496200f; Vercel success9NsBMgmiY4Ep4Cz4yWpTVC6efPWi, smoke público32/32 y292 unitarias/lint/build con tipos aprobados. Navegador: cortesía móvil1/1, selección y regresión de preimpresas4/4; PNG ficticio inspeccionado. Sin SQL ni negocios reales; CI47895572428 todavía en progreso, no declarado aprobado. Rutas, uso, resultados y límites físicos/autenticados en PREPRINT_COURTESY.md. Notas posteriores locales, pendientes documentales previos preservados.
+# 2026-12-07 — Filtros combinables en Ventas y entradas
+
+Orders incorpora canal, estado, desde/hasta inclusivos en Colombia, orden de creación ascendente/descendente, contador y limpiar. Se combinan con búsqueda/pruebas y conservan alcance global/evento/autorización existentes. No altera comprador, pagos, órdenes, reportes ni API; sin SQL/dependencias/publicación. Mapa y cómo probar en docs/ORDER_FILTERS.md. Pruebas de reglas2/2 y tipos aprobados; navegador, lint y build en validación final.
+
+Validación final:2/2 reglas (límites de día de Colombia, filtros y orden sin mutación), navegador1/1 con alcance global/evento y móvil, lint/typecheck/build aprobados. Captura móvil ficticia inspeccionada. Sin ventas/pagos reales, commit ni publicación. Reproducción, límites y fallo inicial de sincronización del fixture documentados en ORDER_FILTERS.md.
+## Publicación de filtros solicitada — 2026-12-07
+
+Propietario autoriza publicar pendientes y conservar búsqueda actual; solo fuente pendiente de filtros y documentación de entregas previas. No se implementa búsqueda nueva por ID de pago. Validaciones previas de tipos/build y navegador siguen correspondiendo a la misma fuente; se repite lint/suite unitaria completa antes de publicar. Sin SQL/dependencias ni operaciones de negocio reales. Resultado final en ORDER_FILTERS.md.

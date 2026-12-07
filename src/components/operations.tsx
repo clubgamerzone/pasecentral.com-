@@ -1,4 +1,5 @@
 "use client";
+import { filterOrders, initialOrderFilters } from "@/lib/order-filters";
 import { CameraScanButton } from "./camera-scan";
 import { PurchaseLimitFields } from "./purchase-limits";
 import Link from "next/link";
@@ -1485,6 +1486,7 @@ export function Orders({
   orderId?: string;
 }) {
   const { data, run, busy } = useApp();
+  const [filters, setFilters] = useState(initialOrderFilters);
   const [selected, setSelected] = useState(""),
     [search, setSearch] = useState(""),
     [showTests, setShowTests] = useState(false),
@@ -1492,31 +1494,34 @@ export function Orders({
     [amount, setAmount] = useState(""),
     [reason, setReason] = useState(""),
     [reference, setReference] = useState("");
-  const orders = data.orders.filter(
-      (o) =>
-        (!eventId || o.event_id === eventId) &&
-        (!search.trim() ||
-          [
-            o.id,
-            o.buyer_name,
-            o.buyer_email,
-            ...data.tickets
-              .filter((t) => t.order_id === o.id)
-              .flatMap((t) => [
-                t.visible_number,
-                t.security_serial,
-                data.people.find((p) => p.id === t.owner_user_id)?.name,
-                data.people.find((p) => p.id === t.owner_user_id)?.email,
-              ]),
-          ].some((value) =>
-            String(value ?? "")
-              .toLowerCase()
-              .includes(search.trim().toLowerCase()),
-          )) &&
-        (!orderId || o.id === orderId) &&
-        (customer || orderId || showTests || !o.is_test) &&
-        (!customer || o.buyer_user_id === data.actor?.id),
-    ),
+  const matchingOrders = data.orders.filter(
+    (o) =>
+      (!eventId || o.event_id === eventId) &&
+      (!search.trim() ||
+        [
+          o.id,
+          o.buyer_name,
+          o.buyer_email,
+          ...data.tickets
+            .filter((t) => t.order_id === o.id)
+            .flatMap((t) => [
+              t.visible_number,
+              t.security_serial,
+              data.people.find((p) => p.id === t.owner_user_id)?.name,
+              data.people.find((p) => p.id === t.owner_user_id)?.email,
+            ]),
+        ].some((value) =>
+          String(value ?? "")
+            .toLowerCase()
+            .includes(search.trim().toLowerCase()),
+        )) &&
+      (!orderId || o.id === orderId) &&
+      (customer || orderId || showTests || !o.is_test) &&
+      (!customer || o.buyer_user_id === data.actor?.id),
+  );
+  const orders = customer
+      ? matchingOrders
+      : filterOrders(matchingOrders, filters),
     order = orders.find((o) => o.id === selected);
   return (
     <>
@@ -1552,7 +1557,116 @@ export function Orders({
             Mostrar compras de prueba
           </label>
         )}
-        <OrderTable orders={orders} />
+        {!customer && (
+          <>
+            <div
+              className="form-grid"
+              role="group"
+              aria-label="Filtros de ventas"
+            >
+              <Field name="orders_channel" label="Canal de venta">
+                <select
+                  id="orders_channel"
+                  value={filters.channel}
+                  onChange={(e) =>
+                    setFilters((f) => ({ ...f, channel: e.target.value }))
+                  }
+                >
+                  <option value="">Todos los canales</option>
+                  <option value="web">Online</option>
+                  <option value="box_office">Taquilla</option>
+                  <option value="complimentary">Cortesía</option>
+                </select>
+              </Field>
+              <Field name="orders_status" label="Estado de la orden">
+                <select
+                  id="orders_status"
+                  value={filters.status}
+                  onChange={(e) =>
+                    setFilters((f) => ({ ...f, status: e.target.value }))
+                  }
+                >
+                  <option value="">Todos los estados</option>
+                  <option value="pending_payment">Pendiente de pago</option>
+                  <option value="confirmed">Confirmada</option>
+                  <option value="expired">Vencida</option>
+                  <option value="cancelled">Anulada</option>
+                  <option value="partially_refunded">Devolución parcial</option>
+                  <option value="refunded">Devuelta</option>
+                  <option value="needs_review">Requiere revisión</option>
+                </select>
+              </Field>
+              <Field
+                name="orders_from"
+                label="Fecha de compra desde"
+                type="date"
+                required={false}
+                value={filters.from}
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, from: e.target.value }))
+                }
+              />
+              <Field
+                name="orders_to"
+                label="Fecha de compra hasta"
+                type="date"
+                required={false}
+                value={filters.to}
+                onChange={(e) =>
+                  setFilters((f) => ({ ...f, to: e.target.value }))
+                }
+              />
+              <Field name="orders_direction" label="Ordenar por fecha">
+                <select
+                  id="orders_direction"
+                  value={filters.direction}
+                  onChange={(e) =>
+                    setFilters((f) => ({
+                      ...f,
+                      direction: e.target.value as "newest" | "oldest",
+                    }))
+                  }
+                >
+                  <option value="newest">Más recientes primero</option>
+                  <option value="oldest">Más antiguas primero</option>
+                </select>
+              </Field>
+            </div>
+            <p className="helper">
+              Fechas de creación de la orden, en hora de Colombia. Desde y hasta
+              incluyen el día completo.
+            </p>
+            {filters.from && filters.to && filters.from > filters.to && (
+              <p className="notice error" role="alert">
+                La fecha desde no puede ser posterior a la fecha hasta.
+              </p>
+            )}
+            <div className="buttons" style={{ margin: "12px 0" }}>
+              <p role="status">
+                {orders.length}{" "}
+                {orders.length === 1
+                  ? "orden encontrada"
+                  : "órdenes encontradas"}
+              </p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setFilters(initialOrderFilters);
+                  setSearch("");
+                  setShowTests(false);
+                }}
+              >
+                Limpiar filtros
+              </button>
+            </div>
+          </>
+        )}
+        {!customer && !orders.length ? (
+          <Empty>No hay ventas que coincidan con los filtros.</Empty>
+        ) : (
+          <OrderTable orders={orders} />
+        )}
       </section>
       {!customer && (
         <section className="panel" style={{ marginTop: 22 }}>
