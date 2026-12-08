@@ -298,6 +298,23 @@ describe("Wompi aislado por organización", () => {
     // its original keys, even after changing the active commerce.
     const newer = await save(DEMO_ORG, "comercioNuevo");
     await enable(DEMO_ORG, newer);
+    transaction.id = "T-first-failed";
+    transaction.status = "ERROR";
+    expect(
+      (
+        await receiveWompi(
+          request(keys("comercioA").eventsSecret),
+          undefined,
+          DEMO_ORG,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await one(db, "SELECT status FROM orders WHERE id=$1", [order.order_id]))
+        .status,
+    ).toBe("cancelled");
+    transaction.id = "T-multi-merchant";
+    transaction.status = "APPROVED";
     expect(
       (
         await receiveWompi(
@@ -312,6 +329,15 @@ describe("Wompi aislado por organización", () => {
       a,
     );
     expect(await again.json()).toMatchObject({ duplicate: true });
+    expect(
+      (
+        await one(
+          db,
+          "SELECT count(*)::int AS n FROM wompi_payment_attempts a JOIN payments p ON p.id=a.payment_id WHERE p.order_id=$1",
+          [order.order_id],
+        )
+      ).n,
+    ).toBe(2);
     expect(
       (
         await one(

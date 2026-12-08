@@ -331,3 +331,6 @@ Gestionar una orden usa búsqueda y selección explícita de resultados en lugar
 # 2026-12-07 — Distribución de entradas con cortesías
 
 Representar canales por total_tickets (vendidas+cortesías emitidas), conservando quantity como vendidas y métricas financieras separadas. Exponer total histórico en agrupaciones/tablas/CSV, incluidas entradas posteriormente anuladas para mantener consistencia con las columnas históricas existentes. Los gráficos/ratings explícitamente monetarios o de vendidas conservan su métrica; pagos no se interpreta como cantidad. No se corrigen ventas ni se reactivan boletas para reparar visualización. Guía ANALYTICS_COURTESY_DIAGNOSIS.md.
+# 2026-12-07 — Intentos Wompi separados del pago principal
+
+Mantener un pago principal por orden para preservar reportes/reembolsos, y añadir historial servidor-only de intentos con ID global único y pertenencia/importe/moneda invariables. Una aprobación nueva puede sustituir como principal al intento fallido, sin borrar ese intento histórico; una segunda aprobación tras pago confirmado se registra como incidencia y no emite otra vez. Estados negativos no degradan aprobación; órdenes emitidas/reparadas/devueltas no se restauran silenciosamente. Migración023 con backfill, sin RPC de cliente ni nuevas dependencias. Guía WOMPI_PAYMENT_RETRIES.md.

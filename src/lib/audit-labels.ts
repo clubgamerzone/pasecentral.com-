@@ -354,6 +354,11 @@ export const auditOperations: Record<
     description:
       "Se comprobó la aprobación del pago y se confirmó la orden. No indica conciliación bancaria.",
   },
+  payment_attempt_review: {
+    label: "Intento de pago aprobado por revisar",
+    description:
+      "Se detectó un pago aprobado adicional o una orden ya emitida. Se conserva el intento y no se duplican las boletas; requiere conciliación o devolución supervisada.",
+  },
   late_payment_no_capacity: {
     label: "Pago tardío sin cupo",
     description:

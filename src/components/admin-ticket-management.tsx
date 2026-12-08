@@ -141,6 +141,50 @@ export function AdminTicketManagement({ orderId }: { orderId: string }) {
               </table>
             </div>
             {!details.payments.length && <p>Sin pagos registrados.</p>}
+            {!!details.paymentAttempts?.length && (
+              <>
+                <h3>Intentos de pago Wompi</h3>
+                <p className="helper">
+                  Cada intento conserva su historial. Solo el pago principal
+                  confirma la venta; un pago adicional aprobado requiere
+                  revisión sin emitir otras boletas.
+                </p>
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Transacción</th>
+                        <th>Estado</th>
+                        <th>Importe</th>
+                        <th>Última comprobación</th>
+                        <th>Revisión</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {details.paymentAttempts.map((p: Row) => (
+                        <tr key={p.transaction_id}>
+                          <td>{p.transaction_id}</td>
+                          <td>
+                            <Badge status={p.status} />
+                          </td>
+                          <td>{money(p.amount_cop)}</td>
+                          <td>{when(p.last_seen_at)}</td>
+                          <td>
+                            {p.requires_review ? (
+                              <strong className="notice error">
+                                Pago aprobado por revisar
+                              </strong>
+                            ) : (
+                              "Sin incidencia adicional"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
             {details.refunds.map((r: Row) => (
               <p key={r.id}>
                 Devolución: {money(r.amount_cop)} · {r.status} · {r.reason} ·{" "}

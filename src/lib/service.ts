@@ -542,6 +542,40 @@ export async function createOrder(
   } else await audit(tx, a, "reservation_created", "order", o.id);
   return { order_id: o.id };
 }
+async function recordWompiAttempt(
+  tx: Tx,
+  p: Row,
+  transactionId: string,
+  status: string,
+) {
+  const result = await tx.query(
+    `INSERT INTO wompi_payment_attempts(transaction_id,payment_id,amount_cop,currency,status)
+     VALUES($1,$2,$3,$4,$5) ON CONFLICT(transaction_id) DO UPDATE SET
+     status=CASE WHEN wompi_payment_attempts.status='approved' THEN 'approved' ELSE EXCLUDED.status END,
+     last_seen_at=now()
+     WHERE wompi_payment_attempts.payment_id=EXCLUDED.payment_id
+       AND wompi_payment_attempts.amount_cop=EXCLUDED.amount_cop
+       AND wompi_payment_attempts.currency=EXCLUDED.currency RETURNING transaction_id`,
+    [transactionId, p.id, p.amount_cop, p.currency, status],
+  );
+  if (!result.rows.length)
+    fail(
+      "La transacción ya pertenece a otro pago o tiene datos distintos",
+      409,
+    );
+}
+async function flagWompiReview(tx: Tx, orderId: string, transactionId: string) {
+  const changed = await tx.query(
+    "UPDATE wompi_payment_attempts SET requires_review=true WHERE transaction_id=$1 AND NOT requires_review RETURNING transaction_id",
+    [transactionId],
+  );
+  if (changed.rows.length)
+    await audit(tx, null, "payment_attempt_review", "order", orderId, {
+      transactionId,
+      reason:
+        "Pago aprobado adicional o venta ya emitida: requiere revisión sin duplicar boletas",
+    });
+}
 export async function settle(
   tx: Tx,
   input: {
@@ -568,22 +602,60 @@ export async function settle(
   if (
     input.currency !== "COP" ||
     input.amount !== o.total_cop * 100 ||
+    input.currency !== p.currency ||
+    input.amount !== p.amount_cop * 100 ||
     o.channel !== "web"
   )
     fail("El pago no coincide con la orden", 409);
-  if (
-    p.provider_transaction_id &&
-    p.provider_transaction_id !== input.transactionId
-  )
-    fail("Transacción distinta: requiere conciliación", 409);
-  if (p.status === "approved") return { status: o.status };
   if (
     !["APPROVED", "DECLINED", "ERROR", "VOIDED", "PENDING"].includes(
       input.status,
     )
   )
     fail("Estado de pago desconocido");
+  // Backfill a payment created by the previous app version during rollout.
+  if (
+    p.provider_transaction_id &&
+    p.provider_transaction_id !== input.transactionId
+  )
+    await recordWompiAttempt(tx, p, p.provider_transaction_id, p.status);
+  await recordWompiAttempt(
+    tx,
+    p,
+    input.transactionId,
+    input.status.toLowerCase(),
+  );
+  if (p.status === "approved") {
+    if (
+      input.status === "APPROVED" &&
+      p.provider_transaction_id !== input.transactionId
+    ) {
+      await flagWompiReview(tx, o.id, input.transactionId);
+      return { status: o.status, payment_review: true };
+    }
+    return { status: o.status };
+  }
   if (input.status === "PENDING") return { status: o.status };
+  if (
+    input.status === "APPROVED" &&
+    (["confirmed", "partially_refunded", "refunded"].includes(o.status) ||
+      (
+        await tx.query(
+          "SELECT 1 FROM tickets t JOIN order_items i ON i.id=t.order_item_id WHERE i.order_id=$1 LIMIT 1",
+          [o.id],
+        )
+      ).rows.length)
+  ) {
+    await flagWompiReview(tx, o.id, input.transactionId);
+    return { status: o.status, payment_review: true };
+  }
+  // A failed retry never displaces another recorded attempt; an approved retry may.
+  if (
+    input.status !== "APPROVED" &&
+    p.provider_transaction_id &&
+    p.provider_transaction_id !== input.transactionId
+  )
+    return { status: o.status };
   await tx.query(
     "UPDATE payments SET provider_transaction_id=$2,status=$3,verified_at=now() WHERE id=$1",
     [p.id, input.transactionId, input.status.toLowerCase()],

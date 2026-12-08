@@ -62,6 +62,12 @@ export async function adminOrderDetails(
         [orderId],
       )
     ).rows;
+    const paymentAttempts = (
+      await tx.query(
+        "SELECT a.transaction_id,a.status,a.amount_cop,a.currency,a.requires_review,a.first_seen_at,a.last_seen_at FROM wompi_payment_attempts a JOIN payments p ON p.id=a.payment_id WHERE p.order_id=$1 ORDER BY a.first_seen_at,a.transaction_id",
+        [orderId],
+      )
+    ).rows;
     const jobs = (
       await tx.query(
         "SELECT id,recipient_email,status,attempts,last_error,created_at FROM delivery_jobs WHERE order_id=$1 ORDER BY created_at DESC LIMIT 100",
@@ -93,6 +99,7 @@ export async function adminOrderDetails(
       tickets,
       transfers,
       payments,
+      paymentAttempts,
       refunds,
       jobs,
       notifications,

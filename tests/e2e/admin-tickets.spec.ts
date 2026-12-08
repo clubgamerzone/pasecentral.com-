@@ -56,6 +56,15 @@ test("assigns a gift for a nonexistent email straight to an existing customer's 
       order_id: order.order_id,
     });
     await page.goto(`/admin/orders/${order.order_id}`);
+    await expect(
+      page.getByRole("heading", {
+        name: "Intentos de pago Wompi",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: `DEMO-${order.order_id}`, exact: true }),
+    ).toHaveCount(2);
     const assignment = page.getByRole("region", {
       name: "Asignación directa a cuenta existente",
     });

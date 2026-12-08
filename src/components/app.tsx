@@ -118,6 +118,8 @@ const names: Record<string, string> = {
   partially_refunded: "Devolución parcial",
   refunded: "Devuelta",
   approved: "Aprobado",
+  error: "Error de pago",
+  voided: "Pago anulado",
   sent: "Enviado",
   failed: "Fallido",
   pending: "Pendiente",
@@ -126,7 +128,7 @@ const names: Record<string, string> = {
 export function Badge({ status }: { status: string }) {
   return (
     <span
-      className={`badge ${["pending_payment", "needs_review", "pending", "processing"].includes(status) ? "warning" : ["cancelled", "failed", "refunded"].includes(status) ? "bad" : ["draft", "expired", "used", "finished", "sales_closed"].includes(status) ? "gray" : ""}`}
+      className={`badge ${["pending_payment", "needs_review", "pending", "processing"].includes(status) ? "warning" : ["cancelled", "failed", "refunded", "error", "voided", "declined"].includes(status) ? "bad" : ["draft", "expired", "used", "finished", "sales_closed"].includes(status) ? "gray" : ""}`}
     >
       {names[status] ?? status}
     </span>
