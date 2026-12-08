@@ -921,3 +921,16 @@ Validación final:2/2 reglas (límites de día de Colombia, filtros y orden sin 
 ## Publicación de filtros solicitada — 2026-12-07
 
 Propietario autoriza publicar pendientes y conservar búsqueda actual; solo fuente pendiente de filtros y documentación de entregas previas. No se implementa búsqueda nueva por ID de pago. Validaciones previas de tipos/build y navegador siguen correspondiendo a la misma fuente; se repite lint/suite unitaria completa antes de publicar. Sin SQL/dependencias ni operaciones de negocio reales. Resultado final en ORDER_FILTERS.md.
+
+Publicado mainbf1a584881f9d426182426d699e81a84b766bc36/árbole1cbbbf32b04164601f04b848641b42efc34090d idéntico a fuente35439af; Vercel success3AmKtgfKK8nVFFf9Z7ARV1Efkmuo,294 unitarias/lint aprobados y navegador/tipos/build previos válidos sobre la misma fuente. AST confirma predicado de búsqueda/alcance intacto; smoke público39/39 en pasecentral.app con seis filtros/búsqueda previa en bundle, permisos y funciones anteriores conservados. Sin SQL/negocios reales. CI47941717376 en progreso al consultar, no declarado aprobado. Detalles y prueba de uso en ORDER_FILTERS.md; notas posteriores locales.
+# 2026-12-07 — Buscar una orden para gestionar
+
+Reemplazado dropdown de Orden por OrderPicker: busca cliente/correo/orden/número/serial/titular, muestra resultados explícitos y carga gestión al seleccionar. Conserva filtro superior, alcance de evento y datos autorizados; helper compartido order-search preserva búsqueda anterior. Cambio de selección limpia importe/motivo/referencia/boletas de devolución; sin comandos al buscar. Guía docs/ORDER_PICKER.md. Reglas4/4 y tipos aprobados, navegador/lint/build en validación. Sin SQL, producción o datos reales modificados.
+
+Validación final:4/4 reglas y2/2 flujos de navegador aprobados, lint/typecheck/build con TypeScript aprobados. Selector móvil inspeccionado. Input controlado local al picker corrige desincronización de texto detectada en regresión al limpiar selección; Field compartido intacto. Se conservaron clasificación/restauración, acceso a impresión y filtros/evento. Código local sin commit/publicación; guía ORDER_PICKER.md y captura ficticia .local/order-picker-mobile.png.
+# 2026-12-07 — Diagnóstico de cortesías activadas ausentes en dona
+
+Consulta del propietario investigada sin cambios de aplicación. orderGroups guarda cortesías en complimentary y dona de canales usa quantity (solo ventas): muestra0 para ese canal aunque existan entradas. Lectura real PostgreSQL/TLS/READ ONLY confirmó50 cortesías preimpresas activadas y vigentes en el evento de la captura, sin pendientes, uso ni pruebas. Sin datos personales/QR ni escrituras reales. Mapa, evidencia agregada y corrección pendiente: docs/ANALYTICS_COURTESY_DIAGNOSIS.md. No se ha corregido ni desplegado la gráfica.
+# 2026-12-07 — Corrección autorizada de cortesías en dashboard
+
+Propietario solicita corregir dona/cifras relacionadas y publicar. Analytics incorpora total_tickets por grupo/evento; canales representa emitidas pagadas+cortesías, tabla/CSV incluyen total histórico. Ventas, cobros, rankings de vendidas y pagos conservan definición financiera. Sin cambios en datos, SQL, credenciales o lotes reales. Publicación incluye búsqueda de órdenes pendiente. Guía, pruebas y evidencia: ANALYTICS_COURTESY_DIAGNOSIS.md; validación/publicación en curso.

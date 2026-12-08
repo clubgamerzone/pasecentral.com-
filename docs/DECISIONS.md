@@ -325,3 +325,9 @@ Los lotes de cortesía usan el snapshot existente con `pricing_phase_id=NULL`, `
 # 2026-12-07 — Filtros del listado de órdenes
 
 Filtrar las órdenes ya autorizadas del estado completo en el componente Orders, preservando búsqueda, alcance de evento y exclusión de pruebas. Canal/estado y rango inclusivo de fecha de creación en America/Bogota; ordenar por timestamp completo. No se confunde fecha de creación con cobro o inicio del evento. Estado temporal sin URL/preferencias y sin cambiar APIs, RLS, reportes o comprador. Función compartida order-filters.ts y guía ORDER_FILTERS.md; no requiere SQL ni dependencias.
+# 2026-12-07 — Selector de órdenes por búsqueda
+
+Gestionar una orden usa búsqueda y selección explícita de resultados en lugar de select con todas las órdenes. Reutilizar predicado de búsqueda anterior como order-search.ts para conservar campos/comportamiento de la búsqueda superior. Resultados limitados visualmente a20 con ampliación, sin recortar el conjunto filtrado ni cambiar permisos. Una nueva búsqueda/cambio de selección limpia el borrador financiero local antes de permitir otra operación. Guía ORDER_PICKER.md; sin SQL ni API nueva.
+# 2026-12-07 — Distribución de entradas con cortesías
+
+Representar canales por total_tickets (vendidas+cortesías emitidas), conservando quantity como vendidas y métricas financieras separadas. Exponer total histórico en agrupaciones/tablas/CSV, incluidas entradas posteriormente anuladas para mantener consistencia con las columnas históricas existentes. Los gráficos/ratings explícitamente monetarios o de vendidas conservan su métrica; pagos no se interpreta como cantidad. No se corrigen ventas ni se reactivan boletas para reparar visualización. Guía ANALYTICS_COURTESY_DIAGNOSIS.md.

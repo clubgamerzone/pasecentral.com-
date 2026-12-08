@@ -66,6 +66,7 @@ function newSalesRow(key: string, label: string) {
     label,
     orders: 0,
     quantity: 0,
+    total_tickets: 0,
     active_tickets: 0,
     complimentary: 0,
     gross_cop: 0,
@@ -194,6 +195,7 @@ export function buildAnalytics(
         starts_at: e.starts_at,
         orders: paid.length,
         quantity: paidTickets.filter((t) => t.event_id === e.id).length,
+        total_tickets: ownTickets.length,
         active_tickets: ownTickets.filter((t) =>
           ["valid", "used"].includes(t.status),
         ).length,
@@ -224,6 +226,7 @@ export function buildAnalytics(
         r = groups.get(k) ?? newSalesRow(k, label(o));
       groups.set(k, r);
       const own = ticketsByOrder.get(o.id) ?? [];
+      r.total_tickets += own.length;
       r.active_tickets += own.filter((t) =>
         ["valid", "used"].includes(t.status),
       ).length;

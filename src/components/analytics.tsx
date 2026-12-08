@@ -82,7 +82,7 @@ function AnalyticsTable({
           ) : report === "channels" || report === "payments" ? (
             <DonutChart
               rows={rows}
-              metric={report === "payments" ? "amount_cop" : "quantity"}
+              metric={report === "payments" ? "amount_cop" : "total_tickets"}
               monetary={report === "payments"}
               label={`Distribución: ${title}`}
             />
@@ -256,6 +256,7 @@ export function AnalyticsPanel({
     { key: "orders", label: "Órdenes con cobro" },
     { key: "quantity", label: "Entradas vendidas" },
     { key: "complimentary", label: "Cortesías" },
+    { key: "total_tickets", label: "Entradas emitidas (histórico)" },
     { key: "gross_cop", label: "Ventas brutas", format: "money" },
     { key: "refunds_cop", label: "Devoluciones registradas", format: "money" },
     { key: "net_cop", label: "Ventas menos devoluciones", format: "money" },
@@ -676,6 +677,7 @@ export function AnalyticsPanel({
             />
             <AnalyticsTable
               title="Ventas por canal"
+              description="Distribución de entradas emitidas: vendidas y cortesías. Las cortesías cuentan como entradas, sin generar ventas ni cobros. Incluye el histórico de entradas anuladas."
               rows={r.channels}
               columns={columns}
               query={query}

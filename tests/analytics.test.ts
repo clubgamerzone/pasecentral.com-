@@ -361,6 +361,60 @@ function fixture(): AnalyticsDataset {
   };
 }
 describe("Cálculos históricos, filtros y audiencia sin inferencias", () => {
+  it("incluye cortesías en el total de canales, eventos y agrupaciones sin sumarlas a ventas", () => {
+    const r = buildAnalytics(fixture(), {
+      from: "2026-01-02",
+      to: "2026-01-02",
+    });
+    expect(r.channels.find((c) => c.key === "complimentary")).toMatchObject({
+      quantity: 0,
+      complimentary: 1,
+      total_tickets: 1,
+      orders: 0,
+      gross_cop: 0,
+      net_cop: 0,
+    });
+    for (const rows of [
+      r.channels,
+      r.operators,
+      r.categories,
+      r.years,
+      r.timeline,
+      r.events,
+    ]) {
+      expect(rows.reduce((n, row) => n + row.total_tickets, 0)).toBe(4);
+      for (const row of rows)
+        expect(row.total_tickets).toBe(row.quantity + row.complimentary);
+    }
+    expect(r.summary).toMatchObject({
+      sold_tickets: 3,
+      complimentary_tickets: 1,
+      gross_cop: 80000,
+      approved_cop: 170000,
+    });
+  });
+  it("representa un evento de solo cortesías sin inventar cobros y respeta filtros/pruebas", () => {
+    const d = fixture();
+    d.orders = d.orders.filter((o) => o.id === "c");
+    const r = buildAnalytics(d);
+    expect(r.channels).toHaveLength(1);
+    expect(r.channels[0]).toMatchObject({
+      total_tickets: 1,
+      complimentary: 1,
+      quantity: 0,
+      gross_cop: 0,
+    });
+    expect(r.summary).toMatchObject({
+      sold_tickets: 0,
+      complimentary_tickets: 1,
+      gross_cop: 0,
+      approved_cop: 0,
+    });
+    expect(buildAnalytics(d, { event_ids: [e1] }).channels).toEqual([]);
+    expect(buildAnalytics(d, { from: "2026-02-01" }).channels).toEqual([]);
+    d.orders = d.orders.map((o) => ({ ...o, is_test: true }));
+    expect(buildAnalytics(d).channels).toEqual([]);
+  });
   it("separa ventas, cortesías, devoluciones y cobros sin entradas; usa confirmación en Bogotá", () => {
     const r = buildAnalytics(
       fixture(),

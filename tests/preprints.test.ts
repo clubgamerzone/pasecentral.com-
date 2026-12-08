@@ -155,6 +155,13 @@ it("activa 300 cortesías una sola vez en órdenes limitadas sin movimiento de d
   };
   const result = await execute(db, admin, command);
   expect(result.order_ids).toHaveLength(4);
+  const report = await analytics(db, admin, { event_ids: [e1] });
+  expect(report.channels.find((c) => c.key === "complimentary")).toMatchObject({
+    total_tickets: 300,
+    complimentary: 300,
+    quantity: 0,
+    gross_cop: 0,
+  });
   expect((await execute(db, admin, command)).order_ids).toEqual(
     result.order_ids,
   );

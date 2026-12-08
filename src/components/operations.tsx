@@ -1,5 +1,7 @@
 "use client";
 import { filterOrders, initialOrderFilters } from "@/lib/order-filters";
+import { orderMatchesSearch } from "@/lib/order-search";
+import { OrderPicker } from "./order-picker";
 import { CameraScanButton } from "./camera-scan";
 import { PurchaseLimitFields } from "./purchase-limits";
 import Link from "next/link";
@@ -1497,24 +1499,7 @@ export function Orders({
   const matchingOrders = data.orders.filter(
     (o) =>
       (!eventId || o.event_id === eventId) &&
-      (!search.trim() ||
-        [
-          o.id,
-          o.buyer_name,
-          o.buyer_email,
-          ...data.tickets
-            .filter((t) => t.order_id === o.id)
-            .flatMap((t) => [
-              t.visible_number,
-              t.security_serial,
-              data.people.find((p) => p.id === t.owner_user_id)?.name,
-              data.people.find((p) => p.id === t.owner_user_id)?.email,
-            ]),
-        ].some((value) =>
-          String(value ?? "")
-            .toLowerCase()
-            .includes(search.trim().toLowerCase()),
-        )) &&
+      orderMatchesSearch(o, search, data.tickets, data.people) &&
       (!orderId || o.id === orderId) &&
       (customer || orderId || showTests || !o.is_test) &&
       (!customer || o.buyer_user_id === data.actor?.id),
@@ -1671,26 +1656,17 @@ export function Orders({
       {!customer && (
         <section className="panel" style={{ marginTop: 22 }}>
           <h2>Gestionar una orden</h2>
-          <div style={{ margin: "20px 0" }}>
-            <Field name="order" label="Orden">
-              <select
-                id="order"
-                value={selected}
-                onChange={(e) => {
-                  setSelected(e.target.value);
-                  setTicketIds([]);
-                }}
-              >
-                <option value="">Selecciona una orden</option>
-                {orders.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.id.slice(0, 8)} · {o.buyer_name || "Anónima"} ·{" "}
-                    {money(o.total_cop)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+          <OrderPicker
+            orders={orders}
+            selected={selected}
+            onSelect={(id) => {
+              setSelected(id);
+              setTicketIds([]);
+              setAmount("");
+              setReason("");
+              setReference("");
+            }}
+          />
           {order && (
             <>
               <div className="buttons">

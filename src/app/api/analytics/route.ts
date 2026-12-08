@@ -39,6 +39,7 @@ export async function GET(req: Request) {
         quantity: "Entradas vendidas",
         active_tickets: "Entradas vigentes",
         complimentary: "Cortesías",
+        total_tickets: "Entradas emitidas histórico",
         gross_cop: "Ventas brutas COP",
         refunds_cop: "Devoluciones registradas COP",
         net_cop: "Ventas menos devoluciones COP",

@@ -38,17 +38,61 @@ test("admin marca prueba, la oculta de ventas y puede restaurarla sin perder la 
     ).ok(),
   ).toBe(true);
   await page.goto(`/admin/events/${eventId}/orders`);
+  const issued = (
+    await (await page.request.get("/api/state")).json()
+  ).tickets.find((t: { order_id: string }) => t.order_id === result.order_id);
+  const managerSearch = page.getByRole("searchbox", {
+    name: "Buscar una orden para gestionar",
+    exact: true,
+  });
+  const pick = page.getByRole("button", {
+    name: `Seleccionar orden ${result.order_id.slice(0, 8)} de Ensayo`,
+    exact: true,
+  });
+  await expect(
+    page.getByRole("combobox", { name: "Orden", exact: true }),
+  ).toHaveCount(0);
+  await managerSearch.fill("sin-coincidencia-ficticia");
+  await expect(
+    page.getByText(
+      "No hay órdenes que coincidan. Revisa el dato o limpia los filtros de ventas.",
+    ),
+  ).toBeVisible();
+  for (const query of [
+    "Ensayo",
+    state.actor.email,
+    result.order_id,
+    issued.visible_number,
+    issued.security_serial,
+  ]) {
+    await managerSearch.fill(query);
+    await expect(pick).toBeVisible();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth + 1,
+    ),
+  ).toBe(true);
   await page
-    .getByRole("combobox", { name: "Orden", exact: true })
-    .selectOption(result.order_id);
+    .getByRole("region", { name: "Búsqueda de órdenes", exact: true })
+    .screenshot({ path: ".local/order-picker-mobile.png" });
+  await pick.click();
+  await expect(managerSearch).toHaveValue("");
+  await expect(
+    page.getByRole("region", { name: "Orden seleccionada" }),
+  ).toContainText(result.order_id);
+  await page.getByLabel("Importe devuelto COP").fill("100");
+  await managerSearch.fill(result.order_id);
+  await expect(page.getByLabel("Importe devuelto COP")).toHaveCount(0);
+  await pick.click();
+  await expect(page.getByLabel("Importe devuelto COP")).toHaveValue("");
   page.once("dialog", (dialog) => dialog.accept("Ensayo del administrador"));
   await page
     .getByRole("button", { name: "Marcar compra como prueba", exact: true })
     .click();
   await expect(
-    page
-      .getByRole("combobox", { name: "Orden", exact: true })
-      .locator(`option[value="${result.order_id}"]`),
+    page.getByRole("region", { name: "Orden seleccionada" }),
   ).toHaveCount(0);
   await page
     .getByRole("checkbox", { name: "Mostrar compras de prueba", exact: true })
@@ -56,9 +100,8 @@ test("admin marca prueba, la oculta de ventas y puede restaurarla sin perder la 
   await expect(
     page.getByText("Compra de prueba", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("combobox", { name: "Orden", exact: true })
-    .selectOption(result.order_id);
+  await managerSearch.fill(result.order_id);
+  await pick.click();
   await expect(
     page.getByRole("link", { name: "Ver impresión", exact: true }),
   ).toBeVisible();
