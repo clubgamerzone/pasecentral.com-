@@ -16,10 +16,12 @@ import { PublicShell } from "@/components/public-shell";
 import { BrandMark } from "@/components/brand";
 import { COMPANY } from "@/lib/brand";
 import { appUrl } from "@/lib/config";
+import { publicSearchRobots } from "@/lib/search-indexing";
 
 const description =
   "Pase Central es un producto de ClubGamerZone para la venta física y digital de tiquetes y la gestión de accesos. Conoce quiénes somos, cómo funciona y cómo recibir ayuda.";
 export const metadata: Metadata = {
+  robots: publicSearchRobots(),
   title: "Quiénes somos | Pase Central · ClubGamerZone",
   description,
   alternates: { canonical: new URL("/quienes-somos", appUrl()).href },

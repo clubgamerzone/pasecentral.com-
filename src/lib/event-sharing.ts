@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { DB, Row } from "./db";
+import { publicSearchRobots } from "./search-indexing";
 
 export async function publicSharedEvent(db: DB, value: string, byId = false) {
   return (
@@ -8,7 +9,7 @@ export async function publicSharedEvent(db: DB, value: string, byId = false) {
         `SELECT e.id,e.slug,e.title,e.description,o.name AS organization_name,i.id AS image_id,i.path AS image_path
      FROM events e JOIN organizations o ON o.id=e.organization_id
      LEFT JOIN event_images i ON i.event_id=e.id AND i.path=e.cover_path
-     WHERE e.${byId ? "id" : "slug"}=$1 AND e.status='published' LIMIT 1`,
+     WHERE e.${byId ? "id" : "slug"}=$1 AND e.status='published' AND e.archived_at IS NULL LIMIT 1`,
         [value],
       )
     ).rows[0] ?? null
@@ -28,6 +29,7 @@ export function sharedEventMetadata(event: Row, origin: string): Metadata {
   const image = new URL(`/api/events/${event.id}/social-image`, origin);
   if (event.image_id) image.searchParams.set("cover", event.image_id);
   return {
+    robots: publicSearchRobots(),
     title,
     description,
     alternates: { canonical: url },

@@ -24,7 +24,7 @@ const removed = "00000000-0000-4000-8000-000000000003";
 beforeAll(async () => {
   await db.exec(`CREATE TABLE organizations(id uuid,name text);
     INSERT INTO organizations VALUES ('${id}','Organizador de ensayo');
-    CREATE TABLE events(id uuid,slug text,title text,description text,cover_path text,status text,organization_id uuid DEFAULT '${id}');
+    CREATE TABLE events(id uuid,slug text,title text,description text,cover_path text,status text,archived_at timestamptz,organization_id uuid DEFAULT '${id}');
     CREATE TABLE event_images(id uuid,event_id uuid,path text);
     INSERT INTO events(id,slug,title,description,cover_path,status) VALUES ('${id}','fiesta','Fiesta & música','<p>Ven a bailar</p>',NULL,'published'),
     ('${draft}','privado','Secreto',NULL,NULL,'draft'),('${removed}','cancelado','Privado',NULL,NULL,'cancelled');`);
@@ -35,6 +35,16 @@ beforeEach(() => {
 });
 afterAll(() => db.close());
 describe("vista previa pública de eventos", () => {
+  it("no expone eventos archivados aunque conserven estado publicado", async () => {
+    await db.query("UPDATE events SET archived_at=now() WHERE id=$1", [id]);
+    try {
+      expect(
+        await publicSharedEvent({ query: mocks.query } as never, id, true),
+      ).toBeNull();
+    } finally {
+      await db.query("UPDATE events SET archived_at=NULL WHERE id=$1", [id]);
+    }
+  });
   it("genera OG/Twitter y canonical con descripción limpia y URL absoluta", async () => {
     const event = await publicSharedEvent(
       { query: mocks.query } as never,

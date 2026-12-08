@@ -334,3 +334,6 @@ Representar canales por total_tickets (vendidas+cortesías emitidas), conservand
 # 2026-12-07 — Intentos Wompi separados del pago principal
 
 Mantener un pago principal por orden para preservar reportes/reembolsos, y añadir historial servidor-only de intentos con ID global único y pertenencia/importe/moneda invariables. Una aprobación nueva puede sustituir como principal al intento fallido, sin borrar ese intento histórico; una segunda aprobación tras pago confirmado se registra como incidencia y no emite otra vez. Estados negativos no degradan aprobación; órdenes emitidas/reparadas/devueltas no se restauran silenciosamente. Migración023 con backfill, sin RPC de cliente ni nuevas dependencias. Guía WOMPI_PAYMENT_RETRIES.md.
+# 2026-12-08 — Indexación pública y propiedad Google
+
+Verificar propiedad Dominio mediante TXT DNS raíz de Vercel, conservando tráfico/correo y el registro para comprobaciones futuras. Mantener noindex por defecto y habilitar index/follow solo en catálogo/eventos publicados no archivados/compañía del dominio canónico de producción; staging/preview/demo bloqueados. Sitemap dinámico solo con slugs públicos, sin lastmod ficticio ni URLs de órdenes/QR. Catálogo /events canónico para raíz/alias. Fuente y resultado en GOOGLE_SEARCH_CONSOLE.md; la indexación/posición depende de Google, no se equipara con verificación.
