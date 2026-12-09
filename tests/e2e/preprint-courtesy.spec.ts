@@ -10,16 +10,17 @@ test("crea lote de cortesía en móvil y activa una selección sin cobro ni caja
     .getByRole("button", { name: "Administración demo", exact: true })
     .click();
   await page.goto("/box-office/preprints");
+  // A completed fixture from another spec must not become this sale's target.
+  const eventId = "00000000-0000-4000-8000-000000000002";
+  await page
+    .getByLabel("Evento del inventario", { exact: true })
+    .selectOption(eventId);
   await page.getByLabel("Lote de cortesía (sin cobro)").check();
   await page
     .getByLabel("Nombre del lote", { exact: true })
     .fill("Cortesías DEMO selección");
   await page.getByLabel("Cantidad de boletas por preparar").fill("3");
   const state = await (await page.request.get("/api/state")).json();
-  // Use the event selected by the inventory, without depending on seeded title/order.
-  const eventId = await page
-    .getByLabel("Evento del inventario", { exact: true })
-    .inputValue();
   const type = state.types.find(
     (t: { event_id: string; name: string }) =>
       t.event_id === eventId && t.name === "General",

@@ -2,6 +2,16 @@ export const auditOperations: Record<
   string,
   { label: string; description: string }
 > = {
+  post_event_attendance: {
+    label: "Asistencia registrada después del evento",
+    description:
+      "Un administrador confirmó que esta persona ingresó sin escaneo. Conserva motivo, responsable y fecha real del registro administrativo; no afirma una hora de llegada ni cambia el cobro.",
+  },
+  post_event_attendance_batch: {
+    label: "Asistencia posterior registrada en lote",
+    description:
+      "Registro administrativo de un conjunto explícito de entradas, con motivo y solicitud idempotente; cada boleta tiene auditoría individual.",
+  },
   admin_gift_assign: {
     label: "Regalo asignado directamente a una cuenta existente",
     description:
@@ -408,6 +418,16 @@ export const auditOperations: Record<
     label: "Devolución manual registrada",
     description:
       "Se registró una devolución y sus entradas afectadas. No ejecuta automáticamente una devolución en Wompi.",
+  },
+  manual_refund_amount_corrected: {
+    label: "Importe de devolución corregido",
+    description:
+      "Corrección autorizada por el propietario de un error al registrar una devolución ya realizada. La auditoría conserva importes anterior y nuevo; no envía dinero.",
+  },
+  cash_refund_amount_corrected: {
+    label: "Salida de caja por devolución corregida",
+    description:
+      "Se corrigió el importe de una salida por devolución en una caja abierta, junto con el registro de devolución y conservando auditoría del ajuste.",
   },
   resend: {
     label: "Reenvío de entradas solicitado",

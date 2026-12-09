@@ -1325,6 +1325,10 @@ export async function execute(db: DB, a: Actor, input: unknown): Promise<Row> {
         const { preprintCommand } = await import("./preprints");
         return preprintCommand(tx, a, c);
       }
+      case "post_event_attendance": {
+        const { recordAttendance } = await import("./attendance");
+        return recordAttendance(tx, a, c);
+      }
       case "checkin":
       case "manual_checkin":
         return checkin(tx, a, c);

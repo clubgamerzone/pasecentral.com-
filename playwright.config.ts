@@ -21,6 +21,9 @@ export default defineConfig({
       APP_ENVIRONMENT: "staging",
       WOMPI_ENV: "sandbox",
       PASE_CONFIG_PROFILE: "default",
+      // Keep the default browser-print fixture independent of this PC's real printer.
+      // playwright.qz.config.ts supplies its own explicit simulated printer.
+      NEXT_PUBLIC_QZ_PRINTER: "",
       APP_URL: "http://127.0.0.1:3100",
       PASE_DATA_DIR: `e2e-${Date.now()}`,
     },

@@ -123,7 +123,9 @@ test("muestra cortesías activadas por lote en dona, tabla y CSV sin dinero fict
   expect(row[headers.indexOf("Entradas emitidas histórico")]).toBe(
     String(courtesy.total_tickets),
   );
-  expect(row[headers.indexOf("Ventas brutas COP")]).toBe("0");
+  expect(headers).not.toContain("Ventas brutas COP");
+  expect(headers).toContain("Ventas netas estimadas COP");
+  expect(row[headers.indexOf("Ventas netas estimadas COP")]).toBe("0");
   await page.setViewportSize({ width: 390, height: 844 });
   await section.locator("details").evaluate((el: HTMLDetailsElement) => {
     el.open = false;

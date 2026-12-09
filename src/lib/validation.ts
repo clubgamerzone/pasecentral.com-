@@ -316,6 +316,17 @@ export const commands = z.discriminatedUnion("action", [
     reason: z.string().min(5).max(500),
   }),
   z.object({
+    action: z.literal("post_event_attendance"),
+    event_id: id,
+    ticket_ids: z
+      .array(id)
+      .min(1)
+      .max(200)
+      .refine((ids) => new Set(ids).size === ids.length, "No repitas boletas"),
+    request_id: id,
+    reason: z.string().trim().min(10).max(500),
+  }),
+  z.object({
     action: z.literal("cash_open"),
     event_id: id,
     opening_cash_cop: money,

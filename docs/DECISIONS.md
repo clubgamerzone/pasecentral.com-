@@ -337,3 +337,16 @@ Mantener un pago principal por orden para preservar reportes/reembolsos, y añad
 # 2026-12-08 — Indexación pública y propiedad Google
 
 Verificar propiedad Dominio mediante TXT DNS raíz de Vercel, conservando tráfico/correo y el registro para comprobaciones futuras. Mantener noindex por defecto y habilitar index/follow solo en catálogo/eventos publicados no archivados/compañía del dominio canónico de producción; staging/preview/demo bloqueados. Sitemap dinámico solo con slugs públicos, sin lastmod ficticio ni URLs de órdenes/QR. Catálogo /events canónico para raíz/alias. Fuente y resultado en GOOGLE_SEARCH_CONSOLE.md; la indexación/posición depende de Google, no se equipara con verificación.
+
+## 2026-12-09: analítica comercial neta y corrección auditada de captura
+Presentar netos estimados en lugar de indicadores brutos en Vista general/Reportes/CSV analíticos, conservando importes originales de transacciones y la explicación de comisión estándar asumida. Diferenciar ventas (confirmación, menos devoluciones) de cobros (aprobación, sin restar devoluciones). Repartir cargos/devoluciones por líneas proporcionalmente para fases/localidades con redondeo exacto. No confundir con liquidación bancaria real. Guía NET_SALES_WOMPI.md.
+Excepción financiera expresa autorizada: corregir un importe registrado erróneo tras confirmar dinero realmente devuelto; respaldo verificado, bloqueo transaccional, estados esperados y auditoría append-only de antes/después. No borrar auditoría ni enviar dinero. Guía REFUND_AMOUNT_CORRECTION_2026-12-09.md. No implica edición financiera general ni publicación autorizada de código.
+## 2026-12-09 — Separar neto estimado y conciliación del proveedor
+
+El neto de tarifa estándar no sustituye comisiones/IVA con precisión del proveedor, retenciones reales ni abonos bancarios. Las aprobaciones detectadas fuera del estado canonico requieren evidencia y verificacion con API antes de plantear recuperacion transaccional. No reparar órdenes ni emitir/envíar entradas como efecto secundario de un reporte de lectura. Un cierre agregado exacto no acredita que el CSV del último día esté completo ni confirma el banco. Guía WOMPI_RECONCILIATION_2026-12-09.md.
+
+## 2026-12-09 — Asistencia administrativa posterior y dashboard compacto
+
+Permitir al gestor registrar boletas conocidas como ingresadas tras el evento, de una en una o con selección explícita en lote. Conservar fecha real del registro, motivo y origen administrativo; no inventar hora de llegada ni debilitar validación normal del QR. Transacción única, permisos manage, reintentos con huella y auditoría por entrada/lote. Guía POST_EVENT_ATTENDANCE.md.
+
+Simplificar tarjetas del dashboard y retirar el bloque explicativo señalado por el propietario, manteniendo la palabra estimadas en importes sujetos a tarifa estándar. No cambiar datos por ocultar una explicación. Limpieza de cuatro órdenes previamente is_test=true expresamente autorizada, con respaldo/auditoría; pagos reales externos no se reembolsan por borrar su prueba local. Guía TEST_SALES_CLEANUP_2026-12-09.md.

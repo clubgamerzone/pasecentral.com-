@@ -240,14 +240,24 @@ export function BarChart({
 export function SalesTimeline({ rows }: { rows: Row[] }) {
   const id = useId();
   const [active, setActive] = useState<number | null>(null);
-  const max = Math.max(0, ...rows.map((row) => value(row, "gross_cop")));
+  const max = Math.max(
+    0,
+    ...rows.map((row) => value(row, "estimated_net_sales_cop")),
+  );
+  const min = Math.min(
+    0,
+    ...rows.map((row) => value(row, "estimated_net_sales_cop")),
+  );
+  const range = max - min;
   const first = rows.length ? Date.parse(rows[0].key) : 0;
   const last = rows.length ? Date.parse(rows[rows.length - 1].key) : 0;
   const x = (row: Row) =>
     first === last
       ? 300
       : 48 + ((Date.parse(row.key) - first) / (last - first)) * 504;
-  const y = (row: Row) => 188 - (max ? value(row, "gross_cop") / max : 0) * 150;
+  const y = (row: Row) =>
+    188 -
+    (range ? (value(row, "estimated_net_sales_cop") - min) / range : 0) * 150;
   const date = (row: Row) =>
     new Date(`${row.key}T12:00:00Z`).toLocaleDateString("es-CO", {
       day: "numeric",
@@ -269,8 +279,8 @@ export function SalesTimeline({ rows }: { rows: Row[] }) {
         <>
           <svg viewBox="0 0 600 225" role="img" aria-labelledby={id}>
             <title id={id}>
-              Ventas brutas por día de confirmación. Máximo {money(max)}.
-              Selecciona un punto para consultar su fecha y valor.
+              Ventas netas estimadas por día de confirmación. Máximo{" "}
+              {money(max)}. Selecciona un punto para consultar su fecha y valor.
             </title>
             {[38, 113, 188].map((level, i) => (
               <g key={level}>
@@ -283,7 +293,7 @@ export function SalesTimeline({ rows }: { rows: Row[] }) {
                   strokeDasharray="4 5"
                 />
                 <text x="45" y={level - 7} fill="#677683" fontSize="11">
-                  {money(Math.round(max * (1 - i / 2)))}
+                  {money(Math.round(max - (range * i) / 2))}
                 </text>
               </g>
             ))}
@@ -306,7 +316,7 @@ export function SalesTimeline({ rows }: { rows: Row[] }) {
                 strokeWidth="2"
                 role="button"
                 tabIndex={0}
-                aria-label={`${date(row)}: ${money(value(row, "gross_cop"))}, ${number(value(row, "quantity"))} entradas`}
+                aria-label={`${date(row)}: ${money(value(row, "estimated_net_sales_cop"))}, ${number(value(row, "quantity"))} entradas`}
                 onClick={() => setActive(index)}
                 onFocus={() => setActive(index)}
                 onKeyDown={(event) => {
@@ -317,7 +327,7 @@ export function SalesTimeline({ rows }: { rows: Row[] }) {
                 }}
               >
                 <title>
-                  {date(row)}: {money(value(row, "gross_cop"))}
+                  {date(row)}: {money(value(row, "estimated_net_sales_cop"))}
                 </title>
               </circle>
             ))}
@@ -338,7 +348,7 @@ export function SalesTimeline({ rows }: { rows: Row[] }) {
           </svg>
           <figcaption className="chart-selection" role="status">
             {selected
-              ? `${date(selected)} · ${money(value(selected, "gross_cop"))} · ${number(value(selected, "quantity"))} entradas vendidas`
+              ? `${date(selected)} · ${money(value(selected, "estimated_net_sales_cop"))} · ${number(value(selected, "quantity"))} entradas vendidas`
               : "Toca un punto para ver sus ventas."}
           </figcaption>
           <p className="helper">

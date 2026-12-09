@@ -2,6 +2,7 @@
 import { filterOrders, initialOrderFilters } from "@/lib/order-filters";
 import { orderMatchesSearch } from "@/lib/order-search";
 import { OrderPicker } from "./order-picker";
+import { PostEventAttendance } from "./attendance";
 import { CameraScanButton } from "./camera-scan";
 import { PurchaseLimitFields } from "./purchase-limits";
 import Link from "next/link";
@@ -527,6 +528,7 @@ export function EventEditor({
       ) : (
         <Empty>Sección no encontrada.</Empty>
       )}
+      {page === "orders" && <PostEventAttendance key={eventId} eventId={eventId} />}
     </>
   );
 }
@@ -1475,6 +1477,7 @@ export function Access() {
           ))}
         </section>
       </div>
+      <PostEventAttendance />
     </>
   );
 }
@@ -1853,7 +1856,7 @@ export function Orders({
                     e.preventDefault();
                     if (
                       confirm(
-                        "¿Registrar la devolución realizada y anular las entradas seleccionadas?",
+                        `¿Registrar una devolución de ${money(Number(amount))} COP y anular ${ticketIds.length} entradas seleccionadas? Esto solo registra dinero ya devuelto; no envía dinero.`,
                       )
                     )
                       run({
@@ -1876,11 +1879,19 @@ export function Orders({
                     <Field name="refund-amount" label="Importe devuelto COP">
                       <input
                         id="refund-amount"
-                        type="number"
-                        min={0}
+                        type="text"
+                        inputMode="numeric"
                         required
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
+                        value={
+                          amount === ""
+                            ? ""
+                            : `$ ${Number(amount).toLocaleString("es-CO")}`
+                        }
+                        onChange={(e) =>
+                          setAmount(
+                            e.target.value.replace(/\D/g, "").slice(0, 9),
+                          )
+                        }
                       />
                     </Field>
                     <Field name="refund-reference" label="Referencia externa">

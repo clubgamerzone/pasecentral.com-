@@ -505,6 +505,93 @@ describe("Cálculos históricos, filtros y audiencia sin inferencias", () => {
 });
 
 describe("ventas netas despues de comision Wompi estimada", () => {
+  it("concilia netos de eventos, canales, fases y localidades sin duplicar el cargo por compra", () => {
+    const d = fixture();
+    d.payments[0] = { ...d.payments[0], provider: "wompi" };
+    d.items[0] = { ...d.items[0], quantity: 1, line_total_cop: 10000 };
+    d.items.push({
+      ...d.items[0],
+      id: "ia2",
+      line_total_cop: 20000,
+      type_name: "VIP",
+      phase_name: "Otra fase",
+      ticket_type_id: "vip",
+      pricing_phase_id: "other",
+    });
+    const r = buildAnalytics(d);
+    for (const rows of [
+      r.events,
+      r.channels,
+      r.operators,
+      r.categories,
+      r.years,
+      r.timeline,
+      r.phases,
+      r.global_phases,
+      r.types,
+      r.global_types,
+    ])
+      expect(rows.reduce((n, row) => n + row.estimated_net_sales_cop, 0)).toBe(
+        63221,
+      );
+    expect(
+      r.types.find((row) => row.label === "VIP")?.estimated_net_sales_cop,
+    ).toBe(8814);
+    expect(r.payments.find((row) => row.key === "checkout")).toMatchObject({
+      amount_cop: 120000,
+      estimated_net_cop: 118221,
+    });
+    expect(
+      r.payments.find((row) => row.key === "transfer")?.estimated_net_cop,
+    ).toBe(50000);
+    expect(r.summary.estimated_net_approved_cop).toBe(168221);
+    expect(r.summary.estimated_average_order_cop).toBe(31611);
+    expect(d.orders[0].total_cop).toBe(30000);
+  });
+  it("descuenta por transaccion de cobro incluso en revision, con cohorte de aprobacion separada", () => {
+    const d = fixture();
+    d.payments = d.payments.map((p) => ({
+      ...p,
+      provider: p.method === "checkout" ? "wompi" : "manual",
+    }));
+    const r = buildAnalytics(d);
+    expect(
+      r.payments.find((row) => row.key === "checkout")?.estimated_net_cop,
+    ).toBe(114550);
+    expect(r.summary.estimated_net_approved_cop).toBe(164550);
+    expect(r.summary.estimated_net_sales_cop).toBe(63221);
+    d.payments[0].verified_at = "2025-12-31T23:00:00Z";
+    const filtered = buildAnalytics(d, {
+      from: "2026-01-02",
+      to: "2026-01-02",
+    });
+    expect(filtered.summary.estimated_net_approved_cop).toBe(136329);
+    expect(filtered.summary.estimated_net_sales_cop).toBe(63221);
+  });
+  it("reparte el redondeo entero sin perder pesos y conserva netos negativos", () => {
+    const d = fixture();
+    d.orders = [d.orders[0]];
+    d.orders[0].total_cop = 3;
+    d.refunds = [];
+    d.items = ["a", "b", "c"].map((id) => ({
+      ...d.items[0],
+      id,
+      line_total_cop: 1,
+      type_name: id,
+      ticket_type_id: id,
+      pricing_phase_id: id,
+    }));
+    d.payments = [{ ...d.payments[0], provider: "wompi", amount_cop: 3 }];
+    const r = buildAnalytics(d);
+    expect(r.summary.estimated_net_sales_cop).toBe(-830);
+    expect(r.types.reduce((n, row) => n + row.estimated_net_sales_cop, 0)).toBe(
+      -830,
+    );
+    expect(
+      r.types.every((row) => Number.isInteger(row.estimated_net_sales_cop)),
+    ).toBe(true);
+    expect(r.payments[0].estimated_net_cop).toBe(-830);
+  });
   it("descuenta solo Wompi aprobado de ventas confirmadas, conservando efectivo y otros medios", () => {
     const d = fixture();
     d.payments = d.payments.map((p) => ({

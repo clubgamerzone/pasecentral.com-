@@ -40,9 +40,8 @@ export async function GET(req: Request) {
         active_tickets: "Entradas vigentes",
         complimentary: "Cortesías",
         total_tickets: "Entradas emitidas histórico",
-        gross_cop: "Ventas brutas COP",
         refunds_cop: "Devoluciones registradas COP",
-        net_cop: "Ventas menos devoluciones COP",
+        estimated_net_sales_cop: "Ventas netas estimadas COP",
         used: "Ingresos registrados",
       };
       const lines = {
@@ -51,7 +50,7 @@ export async function GET(req: Request) {
         channel: "Canal",
         quantity: "Vendidas histórico",
         active_tickets: "Vigentes",
-        gross_cop: "Importe de entradas COP",
+        estimated_net_sales_cop: "Ventas netas estimadas COP",
       };
       const columns: Record<string, string> =
         kind === "summary"
@@ -67,12 +66,11 @@ export async function GET(req: Request) {
                 "Comisiones Wompi estimadas con IVA COP",
               wompi_sales_transactions:
                 "Transacciones Wompi de ventas confirmadas",
-              gross_cop: "Ventas brutas COP",
               refunds_cop: "Devoluciones registradas COP",
               completed_refunds_cop: "Devoluciones completadas COP",
-              net_cop: "Ventas menos devoluciones COP",
-              approved_cop: "Cobros aprobados COP",
-              average_order_cop: "Promedio por orden COP",
+
+              estimated_net_approved_cop: "Cobros netos estimados COP",
+              estimated_average_order_cop: "Neto promedio por orden COP",
               tickets_per_order: "Entradas por orden",
               used: "Ingresos",
               attendance_percent: "Asistencia %",
@@ -99,7 +97,7 @@ export async function GET(req: Request) {
               ? {
                   label: "Medio",
                   payments: "Pagos aprobados",
-                  amount_cop: "Importe aprobado COP",
+                  estimated_net_cop: "Cobro neto estimado COP",
                 }
               : ["phases", "types", "global_phases", "global_types"].includes(
                     kind,

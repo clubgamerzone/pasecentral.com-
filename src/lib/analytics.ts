@@ -72,6 +72,7 @@ function newSalesRow(key: string, label: string) {
     gross_cop: 0,
     refunds_cop: 0,
     net_cop: 0,
+    estimated_net_sales_cop: 0,
     used: 0,
   };
 }
@@ -204,6 +205,10 @@ export function buildAnalytics(
         gross_cop: gross,
         refunds_cop: ref,
         net_cop: gross - ref,
+        estimated_net_sales_cop:
+          gross -
+          ref -
+          paid.reduce((n, o) => n + (feeByOrder.get(o.id) ?? 0), 0),
         used: ownTickets.filter((t) => t.used_at || t.status === "used").length,
         capacity: e.capacity,
         preprinted_reserved: e.preprinted_reserved ?? 0,
@@ -216,7 +221,7 @@ export function buildAnalytics(
     .sort(
       (a, b) =>
         b.quantity - a.quantity ||
-        b.net_cop - a.net_cop ||
+        b.estimated_net_sales_cop - a.estimated_net_sales_cop ||
         a.label.localeCompare(b.label, "es"),
     );
   function orderGroups(key: (o: Row) => string, label: (o: Row) => string) {
@@ -238,12 +243,16 @@ export function buildAnalytics(
         r.gross_cop += o.total_cop;
         r.refunds_cop += sum(refundsByOrder.get(o.id) ?? [], "amount_cop");
         r.net_cop = r.gross_cop - r.refunds_cop;
+        r.estimated_net_sales_cop +=
+          o.total_cop -
+          sum(refundsByOrder.get(o.id) ?? [], "amount_cop") -
+          (feeByOrder.get(o.id) ?? 0);
       }
     }
     return [...groups.values()].sort(
       (a, b) =>
         b.quantity - a.quantity ||
-        b.gross_cop - a.gross_cop ||
+        b.estimated_net_sales_cop - a.estimated_net_sales_cop ||
         a.label.localeCompare(b.label, "es"),
     );
   }
@@ -289,9 +298,11 @@ export function buildAnalytics(
       events: events.filter((e) => bogotaDay(e.starts_at).startsWith(y.key))
         .length,
       change_percent:
-        previous && previous.net_cop > 0
+        previous && previous.estimated_net_sales_cop > 0
           ? Math.round(
-              ((y.net_cop - previous.net_cop) / previous.net_cop) * 1000,
+              ((y.estimated_net_sales_cop - previous.estimated_net_sales_cop) /
+                previous.estimated_net_sales_cop) *
+                1000,
             ) / 10
           : null,
     };
@@ -300,6 +311,41 @@ export function buildAnalytics(
     (o) => bogotaDay(o.confirmed_at),
     (o) => bogotaDay(o.confirmed_at),
   ).sort((a, b) => a.key.localeCompare(b.key));
+  const itemDeductions = new Map<string, number>();
+  for (const o of paidOrders) {
+    const items = d.items
+      .filter((i) => i.order_id === o.id)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const weight = items.reduce((n, i) => n + BigInt(i.line_total_cop), 0n);
+    if (!weight) continue;
+    const deduction = BigInt(
+      (feeByOrder.get(o.id) ?? 0) +
+        sum(refundsByOrder.get(o.id) ?? [], "amount_cop"),
+    );
+    const shares = items.map((i) => {
+      const product = deduction * BigInt(i.line_total_cop);
+      return {
+        id: i.id,
+        amount: product / weight,
+        remainder: product % weight,
+      };
+    });
+    let rest = deduction - shares.reduce((n, i) => n + i.amount, 0n);
+    shares.sort((a, b) =>
+      a.remainder === b.remainder
+        ? a.id.localeCompare(b.id)
+        : a.remainder > b.remainder
+          ? -1
+          : 1,
+    );
+    for (const share of shares) {
+      itemDeductions.set(
+        share.id,
+        Number(share.amount + (rest > 0n ? 1n : 0n)),
+      );
+      if (rest > 0n) rest--;
+    }
+  }
   function lineGroups(kind: "phases" | "types", global: boolean) {
     const groups = new Map<
       string,
@@ -311,6 +357,7 @@ export function buildAnalytics(
         quantity: number;
         active_tickets: number;
         gross_cop: number;
+        estimated_net_sales_cop: number;
       }
     >();
     for (const i of d.items.filter((i) => paidIds.has(i.order_id))) {
@@ -329,16 +376,21 @@ export function buildAnalytics(
         quantity: 0,
         active_tickets: 0,
         gross_cop: 0,
+        estimated_net_sales_cop: 0,
       };
       r.quantity += i.quantity;
       if (kind === "phases" && r.channel !== channelLabels[o.channel])
         r.channel = "Online y taquilla";
       r.gross_cop += i.line_total_cop;
+      r.estimated_net_sales_cop +=
+        i.line_total_cop - (itemDeductions.get(i.id) ?? 0);
       r.active_tickets += activeByItem.get(i.id) ?? 0;
       groups.set(k, r);
     }
     return [...groups.values()].sort(
-      (a, b) => b.quantity - a.quantity || b.gross_cop - a.gross_cop,
+      (a, b) =>
+        b.quantity - a.quantity ||
+        b.estimated_net_sales_cop - a.estimated_net_sales_cop,
     );
   }
   const population = f.audience === "used" ? admitted : active;
@@ -366,7 +418,13 @@ export function buildAnalytics(
   );
   const methods = new Map<
     string,
-    { key: string; label: string; payments: number; amount_cop: number }
+    {
+      key: string;
+      label: string;
+      payments: number;
+      amount_cop: number;
+      estimated_net_cop: number;
+    }
   >();
   const methodLabels: Record<string, string> = {
     cash: "Efectivo",
@@ -380,9 +438,13 @@ export function buildAnalytics(
       label: methodLabels[p.method] ?? p.method,
       payments: 0,
       amount_cop: 0,
+      estimated_net_cop: 0,
     };
     r.payments++;
     r.amount_cop += p.amount_cop;
+    r.estimated_net_cop +=
+      p.amount_cop -
+      (p.provider === "wompi" ? estimateWompiFeeCop(p.amount_cop) : 0);
     methods.set(p.method, r);
   }
   const usedAttempts = d.attempts.filter(
@@ -390,7 +452,11 @@ export function buildAnalytics(
   );
   const rejections = Object.entries(
     usedAttempts.reduce<Record<string, number>>((out, a) => {
-      out[a.result] = (out[a.result] ?? 0) + 1;
+      const result =
+        a.result === "accepted" && a.recorded_after_event
+          ? "post_event"
+          : a.result;
+      out[result] = (out[result] ?? 0) + 1;
       return out;
     }, {}),
   ).map(([key, count]) => ({ key, count }));
@@ -442,6 +508,18 @@ export function buildAnalytics(
       wompi_sales_transactions: wompiSalesPayments.length,
       wompi_fee_rate: WOMPI_ESTIMATE_RATE,
       approved_cop: sum(approved, "amount_cop"),
+      estimated_net_approved_cop: [...methods.values()].reduce(
+        (n, r) => n + r.estimated_net_cop,
+        0,
+      ),
+      estimated_average_order_cop: paidOrders.length
+        ? Math.round(
+            (gross -
+              refunded -
+              [...feeByOrder.values()].reduce((n, v) => n + v, 0)) /
+              paidOrders.length,
+          )
+        : 0,
       average_order_cop: paidOrders.length
         ? Math.round(gross / paidOrders.length)
         : 0,
@@ -550,7 +628,7 @@ export async function analytics(db: DB, a: Actor, input: unknown = {}) {
     ).rows;
     const attempts = (
       await tx.query(
-        "SELECT event_id,result,attempted_at FROM check_in_attempts WHERE event_id=ANY($1::uuid[])",
+        "SELECT c.event_id,c.result,c.attempted_at,EXISTS(SELECT 1 FROM audit_logs a WHERE a.action='post_event_attendance' AND a.entity_type='ticket' AND a.entity_id=c.ticket_id AND a.actor_id=c.operator_id AND a.created_at=c.attempted_at) AS recorded_after_event FROM check_in_attempts c WHERE c.event_id=ANY($1::uuid[])",
         [ids],
       )
     ).rows;

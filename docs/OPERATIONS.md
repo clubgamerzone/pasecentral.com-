@@ -163,3 +163,7 @@ Boletas preimpresas: Desactivar y Eliminar están en inventario y vista previa d
 ## Reintentos de pago Wompi — 2026-12-07
 
 Administrar venta → Transacciones y devoluciones → Intentos de pago Wompi conserva cada intento, separado del pago principal. Una aprobación válida posterior a un error puede confirmar la misma orden sin nueva venta; un segundo pago aprobado tras emisión queda por revisar sin duplicar entradas. Conciliar Wompi acepta el ID del intento aprobado y verifica la API/comercio/referencia/importe. No corregir una compra cobrada creando cortesías. Migración023, autorización, respaldo, reglas, pruebas y recuperación documentados en [WOMPI_PAYMENT_RETRIES.md](WOMPI_PAYMENT_RETRIES.md). Recepción en bandeja no se deduce de una entrega marcada sent.
+# Asistencia posterior al evento — 2026-12-09
+
+Guía detallada: POST_EVENT_ATTENDANCE.md. En desarrollo, administradores autorizados acceden desde Control de acceso o Mis eventos → evento → Ventas y entradas → Registrar asistencia posterior. Filtrar Online/Taquilla/Cortesías y medio/localidad/fase/estado/comprador, seleccionar boletas y confirmar motivo e ingreso conocido. Máximo50 por página en UI; sin cambio de pagos/horarios y con fecha actual de registro, origen separado y auditoría. Requiere migración024 y publicación autorizada antes de estar disponible en producción. No usar para entradas eliminadas ni para inventar asistencia.
+

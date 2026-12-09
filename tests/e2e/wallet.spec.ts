@@ -176,7 +176,11 @@ test("personal mantiene su puesto, ve acceso a sus tiquetes y no hereda permisos
   const owned = state.tickets.filter(
     (t: { owner_user_id: string }) => t.owner_user_id === state.actor.id,
   );
-  await expect(page.locator(".wallet-ticket-card")).toHaveCount(owned.length);
+  // Previously acquired tickets can legitimately belong to a finished event.
+  // The wallet must include every owned ticket across upcoming and history.
+  await expect(
+    page.locator(".wallet-ticket-card, .wallet-history-card"),
+  ).toHaveCount(owned.length);
   await expect(page.locator(".wallet-track")).not.toContainText(
     otherDoc.tickets[0].visible_number,
   );

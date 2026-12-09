@@ -7,6 +7,80 @@ async function login(page: Page, name: string) {
   await expect(page.locator(".nav-foot")).toContainText(name);
 }
 
+test("medios online muestran netos estimados y exportaciones no publican columnas brutas", async ({
+  page,
+}) => {
+  await login(page, "Administración demo");
+  const baseline = await (await page.request.get("/api/analytics")).json();
+  await page.route("**/api/analytics?**", (route) => {
+    if (route.request().url().includes("format=csv")) return route.continue();
+    return route.fulfill({
+      json: {
+        ...baseline,
+        payments: [
+          {
+            key: "checkout",
+            label: "Online Wompi",
+            payments: 1,
+            amount_cop: 10000,
+            estimated_net_cop: 8852,
+          },
+          {
+            key: "cash",
+            label: "Efectivo",
+            payments: 1,
+            amount_cop: 10000,
+            estimated_net_cop: 10000,
+          },
+        ],
+        timeline: [
+          {
+            key: "2026-01-01",
+            label: "2026-01-01",
+            gross_cop: 10000,
+            estimated_net_sales_cop: -1148,
+            quantity: 1,
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/admin/reports");
+  await expect(page.getByText("Ventas brutas", { exact: true })).toHaveCount(0);
+  await page
+    .getByText("Ver tabla de datos: Cobros por medio de pago", { exact: true })
+    .click();
+  const online = page.getByRole("row").filter({ hasText: "Online Wompi" });
+  await expect(online).toContainText("8.852");
+  await expect(online).not.toContainText("10.000");
+  await expect(
+    page.getByRole("row").filter({ hasText: "Efectivo" }),
+  ).toContainText("10.000");
+  await expect(
+    page.getByRole("img", { name: /Ventas netas estimadas por día/ }),
+  ).toBeVisible();
+  for (const report of [
+    "summary",
+    "events",
+    "timeline",
+    "channels",
+    "phases",
+    "types",
+    "payments",
+  ]) {
+    const response = await page.request.get(
+      `/api/analytics?format=csv&report=${report}`,
+    );
+    expect(response.status()).toBe(200);
+    const header = (await response.text()).split("\n")[0];
+    expect(header).not.toContain("Ventas brutas");
+    expect(header).not.toContain("Importe aprobado");
+    expect(header).toContain(
+      report === "payments" ? "Cobro neto estimado" : "Ventas netas estimadas",
+    );
+  }
+});
+
 test("gráficos vacíos no inventan ventas y saldos negativos e incidencias se distinguen de pendientes", async ({
   page,
 }) => {
@@ -55,43 +129,19 @@ test("gráficos vacíos no inventan ventas y saldos negativos e incidencias se d
     }),
   ).toContainText("Sin datos para representar");
   const firstMetric = page.locator(".analytics-metric").nth(0);
-  await expect(firstMetric.locator(".metric-top")).toHaveText("Ventas netas");
+  await expect(firstMetric.locator(".metric-top")).toHaveText(
+    "Ventas netas estimadas",
+  );
   await expect(firstMetric).toHaveClass(/tone-bad/);
-  await expect(firstMetric).toContainText("Estimado");
+  await expect(firstMetric).toContainText("estimadas");
+  await expect(page.getByText("Ventas brutas", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/calculamos las ventas netas/)).toHaveCount(0);
+  await expect(page.locator(".analytics-metric")).toHaveCount(3);
+  await expect(page.locator(".analytics-metric small")).toHaveCount(0);
+  await expect(page.locator(".analytics-alerts")).toHaveCount(0);
   await expect(
-    page.locator(".analytics-metric").nth(1).locator(".metric-top"),
-  ).toHaveText("Ventas brutas");
-  await page
-    .getByText("Cómo calculamos las ventas netas", { exact: true })
-    .click();
-  await expect(
-    page.getByText("El cargo fijo se aplica por transacción, no por boleta.", {
-      exact: false,
-    }),
-  ).toBeVisible();
-  const net = page.locator(".analytics-metric").filter({
-    has: page.getByText("Ventas menos devoluciones", { exact: true }),
-  });
-  await expect(net).toHaveClass(/tone-bad/);
-  await expect(net).toContainText("Saldo negativo");
-  await expect(
-    page
-      .locator(".analytics-alerts .analytics-status")
-      .filter({ hasText: "2 órdenes requieren revisión" }),
-  ).toHaveClass(/tone-bad/);
-  await expect(
-    page
-      .locator(".analytics-alerts .analytics-status")
-      .filter({ hasText: "1 reservas pendientes de pago" }),
-  ).toHaveClass(/tone-warning/);
-  await page
-    .getByRole("button", { name: "Ver 8 indicadores de operación y caja" })
-    .click();
-  await expect(
-    page
-      .locator(".analytics-metric")
-      .filter({ has: page.getByText("Diferencias de caja", { exact: true }) }),
-  ).toContainText("Faltante agregado");
+    page.getByRole("button", { name: /Ver 8 indicadores/ }),
+  ).toHaveCount(0);
 });
 test("taquilla captura audiencia por entrada y análisis compara eventos con CSV privado y diseño móvil", async ({
   page,
@@ -157,7 +207,7 @@ test("taquilla captura audiencia por entrada y análisis compara eventos con CSV
     .last();
   await expect(rank.locator("tbody tr")).toHaveCount(2);
   await expect(
-    page.getByRole("img", { name: /Ventas brutas por día/ }),
+    page.getByRole("img", { name: /Ventas netas estimadas por día/ }),
   ).toBeVisible();
   const channelChart = page.getByRole("figure", {
     name: "Distribución: Ventas por canal",
@@ -185,18 +235,12 @@ test("taquilla captura audiencia por entrada y análisis compara eventos con CSV
     .getByText("Ver tabla de datos: Resultados por evento", { exact: true })
     .click();
   await expect(rank.locator("tbody")).toBeVisible();
-  await page
-    .getByRole("button", { name: "Ver 8 indicadores de operación y caja" })
-    .click();
-  await expect(page.locator(".analytics-metrics")).toContainText(
-    "Diferencias de caja",
-  );
-  await page
-    .getByRole("button", { name: "Ver solo indicadores principales" })
-    .click();
+  await expect(page.locator(".analytics-metric")).toHaveCount(3);
+  const serverSummary = await (await page.request.get("/api/analytics")).json();
+  expect(serverSummary.summary).toHaveProperty("cash_difference_cop");
   await page
     .getByLabel("Ordenar eventos por", { exact: true })
-    .selectOption("net_cop");
+    .selectOption("estimated_net_sales_cop");
   await page.getByLabel("Consolidar nombres iguales entre eventos").check();
   const table = page
     .locator("section")

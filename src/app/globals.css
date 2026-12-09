@@ -1337,7 +1337,7 @@ textarea {
 .analytics-metric {
   border-top: 3px solid currentColor;
 }
-.analytics-metrics.metrics-compact > .metric:nth-child(n + 6) {
+.analytics-metrics.metrics-compact > .metric:nth-child(n + 4) {
   display: none;
 }
 .analytics-alerts {
@@ -2852,7 +2852,15 @@ textarea {
   }
 }
 
-/* Five primary sales indicators, including estimated net sales. */
+/* Three primary indicators; operational metrics expand on request. */
 .analytics-metrics {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
 }
+/* Administrative attendance correction: keep confirmation usable on phones. */
+.attendance-panel { margin-top: 24px; }
+.attendance-panel label:not(.attendance-confirm), .attendance-dialog label:not(.attendance-confirm) { display: grid; gap: 8px; min-width: 0; }
+.attendance-panel .table-wrap { overflow-x: auto; }
+.attendance-dialog { width: min(540px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; border: 1px solid #d7e3df; border-radius: 16px; padding: 24px; }
+.attendance-dialog::backdrop { background: rgb(10 35 30 / 50%); }
+.attendance-confirm { display: flex; align-items: flex-start; gap: 12px; }
+.attendance-confirm input { width: auto; flex: 0 0 auto; }

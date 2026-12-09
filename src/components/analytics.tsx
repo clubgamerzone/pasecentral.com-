@@ -55,7 +55,7 @@ function AnalyticsTable({
   columns: Column[];
   query: string;
   report: string;
-  chartMetric?: "quantity" | "net_cop" | "used";
+  chartMetric?: "quantity" | "estimated_net_sales_cop" | "used";
 }) {
   return (
     <section className="panel" style={{ marginTop: 22 }}>
@@ -79,10 +79,21 @@ function AnalyticsTable({
         <>
           {report === "timeline" ? (
             <SalesTimeline rows={rows} />
+          ) : report === "payments" &&
+            rows.some((row) => row.estimated_net_cop < 0) ? (
+            <BarChart
+              rows={rows}
+              metric="estimated_net_cop"
+              monetary
+              signed
+              label={`Gráfico: ${title}`}
+            />
           ) : report === "channels" || report === "payments" ? (
             <DonutChart
               rows={rows}
-              metric={report === "payments" ? "amount_cop" : "total_tickets"}
+              metric={
+                report === "payments" ? "estimated_net_cop" : "total_tickets"
+              }
               monetary={report === "payments"}
               label={`Distribución: ${title}`}
             />
@@ -90,10 +101,15 @@ function AnalyticsTable({
             <BarChart
               rows={rows}
               metric={
-                chartMetric ?? (report === "years" ? "net_cop" : "quantity")
+                chartMetric ??
+                (report === "years" ? "estimated_net_sales_cop" : "quantity")
               }
-              monetary={chartMetric === "net_cop" || report === "years"}
-              signed={chartMetric === "net_cop" || report === "years"}
+              monetary={
+                chartMetric === "estimated_net_sales_cop" || report === "years"
+              }
+              signed={
+                chartMetric === "estimated_net_sales_cop" || report === "years"
+              }
               label={`Gráfico: ${title}`}
             />
           )}
@@ -116,7 +132,8 @@ function AnalyticsTable({
                           key={c.key}
                           className={
                             r[c.key] != null &&
-                            (c.key === "net_cop" || c.key === "change_percent")
+                            (c.key === "estimated_net_sales_cop" ||
+                              c.key === "change_percent")
                               ? `tone-${signedTone(Number(r[c.key]))}`
                               : c.key === "refunds_cop" && Number(r[c.key]) > 0
                                 ? "tone-warning"
@@ -195,8 +212,9 @@ export function AnalyticsPanel({
 }) {
   const { data, refresh } = useApp();
   const [epoch, setEpoch] = useState(0),
-    [showMetrics, setShowMetrics] = useState(false),
-    [rank, setRank] = useState<"quantity" | "net_cop" | "used">("quantity"),
+    [rank, setRank] = useState<"quantity" | "estimated_net_sales_cop" | "used">(
+      "quantity",
+    ),
     [global, setGlobal] = useState(false);
   const query = analyticsQuery(filters),
     key = `${query}|${epoch}`;
@@ -257,9 +275,12 @@ export function AnalyticsPanel({
     { key: "quantity", label: "Entradas vendidas" },
     { key: "complimentary", label: "Cortesías" },
     { key: "total_tickets", label: "Entradas emitidas (histórico)" },
-    { key: "gross_cop", label: "Ventas brutas", format: "money" },
     { key: "refunds_cop", label: "Devoluciones registradas", format: "money" },
-    { key: "net_cop", label: "Ventas menos devoluciones", format: "money" },
+    {
+      key: "estimated_net_sales_cop",
+      label: "Ventas netas estimadas",
+      format: "money",
+    },
   ];
   const lineColumns: Column[] = [
     { key: "label", label: "Nombre" },
@@ -267,7 +288,11 @@ export function AnalyticsPanel({
     { key: "channel", label: "Canal" },
     { key: "quantity", label: "Vendidas (histórico)" },
     { key: "active_tickets", label: "Vigentes" },
-    { key: "gross_cop", label: "Importe de entradas", format: "money" },
+    {
+      key: "estimated_net_sales_cop",
+      label: "Ventas netas estimadas",
+      format: "money",
+    },
   ];
   const events = r
     ? [...r.events].sort(
@@ -277,73 +302,11 @@ export function AnalyticsPanel({
       )
     : [];
   const s = r?.summary;
-  const capacity = r?.events.reduce((sum, e) => sum + e.capacity, 0) ?? 0;
   const metricTones: Tone[] = s
     ? [
         signedTone(s.estimated_net_sales_cop),
-        signedTone(s.gross_cop),
-        signedTone(s.net_cop),
         signedTone(s.sold_tickets),
-        signedTone(s.approved_cop),
-        "neutral",
-        signedTone(s.used),
-        s.available !== null && capacity > 0 && s.available / capacity <= 0.1
-          ? "warning"
-          : "neutral",
-        s.pending_orders > 0 ? "warning" : "neutral",
-        "neutral",
-        s.review_orders > 0 ? "bad" : s.paid_orders > 0 ? "good" : "neutral",
-        "neutral",
-        s.cash_difference_cop < 0
-          ? "bad"
-          : s.cash_difference_cop > 0
-            ? "warning"
-            : s.closed_cash_sessions > 0
-              ? "good"
-              : "neutral",
-      ]
-    : [];
-  const metricNotes = s
-    ? [
-        "Estimado: comisión e IVA incluidos",
-        s.gross_cop > 0 ? "Ventas confirmadas" : "Sin ventas",
-        s.net_cop < 0
-          ? "Saldo negativo"
-          : s.net_cop > 0
-            ? "Saldo positivo"
-            : "Saldo cero",
-        s.sold_tickets > 0 ? "Ventas registradas" : "Sin ventas",
-        s.test_orders > 0
-          ? "Excluye cobros de compras de prueba"
-          : s.approved_cop > 0
-            ? "Cobros registrados"
-            : "Sin cobros",
-        "Promedio del período",
-        "Asistencia registrada",
-        s.available === null
-          ? "Incluye eventos sin límite total"
-          : capacity === 0
-            ? "Sin aforo seleccionado"
-            : s.available === 0
-              ? "Sin cupo disponible"
-              : s.available !== null && s.available / capacity <= 0.1
-                ? "Queda 10% o menos del aforo"
-                : "Cupo disponible",
-        s.pending_orders > 0 ? "Pendientes de pago" : "Sin reservas",
-        "Dato del período",
-        s.review_orders > 0
-          ? "Requiere revisión"
-          : s.paid_orders > 0
-            ? "Sin órdenes en revisión"
-            : "Sin actividad de cobro",
-        "Cuentas vinculadas",
-        s.closed_cash_sessions === 0
-          ? "Sin cierres"
-          : s.cash_difference_cop < 0
-            ? "Faltante agregado"
-            : s.cash_difference_cop > 0
-              ? "Sobrante agregado: revisar"
-              : "Balance agregado cero",
+        signedTone(s.estimated_net_approved_cop),
       ]
     : [];
   return (
@@ -481,7 +444,7 @@ export function AnalyticsPanel({
               </summary>
               <p>Sus boletas y QR se conservan y siguen ocupando cupo.</p>
               <p>
-                Cobros aprobados de pruebas: {money(s.test_approved_cop)}.
+                Cobros originales de pruebas: {money(s.test_approved_cop)}.
                 Cobros aprobados totales, incluyendo pruebas:{" "}
                 {money(s.total_approved_cop)}. No significa dinero abonado al
                 banco. Caja y el CSV de pagos conservan todos los cobros.
@@ -494,182 +457,25 @@ export function AnalyticsPanel({
               registros guardados en el servidor.
             </div>
           )}
-          <div
-            id="analytics-indicators"
-            className={`metrics analytics-metrics${showMetrics ? "" : " metrics-compact"}`}
-          >
+          <div id="analytics-indicators" className="metrics analytics-metrics">
             {[
-              [
-                "Ventas netas",
-                money(s.estimated_net_sales_cop),
-                `Menos devoluciones y ${money(s.estimated_wompi_fees_cop)} de comisiones Wompi estimadas`,
-              ],
-              [
-                "Ventas brutas",
-                money(s.gross_cop),
-                `${s.paid_orders} órdenes con cobro`,
-              ],
-              [
-                "Ventas menos devoluciones",
-                money(s.net_cop),
-                `${money(s.refunds_cop)} en devoluciones registradas`,
-              ],
-              [
-                "Entradas vendidas",
-                s.sold_tickets,
-                `${s.complimentary_tickets} cortesías · ${s.cancelled_tickets} anuladas`,
-              ],
-              [
-                "Cobros comerciales aprobados",
-                money(s.approved_cop),
-                "Por fecha de aprobación; no es depósito bancario",
-              ],
-              [
-                "Valor promedio por orden",
-                money(s.average_order_cop),
-                `${s.tickets_per_order} entradas por orden con cobro`,
-              ],
-              [
-                "Ingresos registrados",
-                s.used,
-                `${s.attendance_percent}% sobre vigentes o con ingreso`,
-              ],
-              [
-                "Disponibles ahora",
-                s.available ?? "Sin límite total",
-                `${s.events} eventos seleccionados`,
-              ],
-              [
-                "Reservas vigentes",
-                s.pending_orders,
-                `${s.pending_tickets} entradas reservadas`,
-              ],
-              [
-                "Órdenes web confirmadas",
-                `${s.web_confirmation_percent}%`,
-                "Proporción de las órdenes web del filtro",
-              ],
-              [
-                "Incidencias de pago",
-                s.review_orders,
-                `${s.expired_orders} vencidas · ${s.cancelled_orders} canceladas`,
-              ],
-              [
-                "Compradores con cuenta",
-                s.registered_buyers,
-                `${s.unlinked_orders} órdenes sin cuenta vinculada`,
-              ],
-              [
-                "Diferencias de caja",
-                money(s.cash_difference_cop),
-                `${s.closed_cash_sessions} cierres en el período`,
-              ],
-            ].map(([label, value, note], index) => (
+              ["Ventas netas estimadas", money(s.estimated_net_sales_cop)],
+              ["Entradas vendidas", s.sold_tickets],
+              ["Cobros netos estimados", money(s.estimated_net_approved_cop)],
+            ].map(([label, value], index) => (
               <article
                 className={`metric analytics-metric tone-${metricTones[index]}`}
                 key={label}
               >
                 <div className="metric-top">{label}</div>
                 <strong>{value}</strong>
-                <small>{note}</small>
-                <StatusTag tone={metricTones[index]}>
-                  {metricNotes[index]}
-                </StatusTag>
               </article>
             ))}
-          </div>
-          <details className="analytics-details" style={{ marginBottom: 16 }}>
-            <summary>Cómo calculamos las ventas netas</summary>
-            <p>
-              Ventas brutas menos devoluciones registradas y comisiones Wompi
-              estimadas de sus pagos aprobados. Tarifa utilizada: 2,65 % + $700
-              por transacción exitosa, más IVA del 19 % sobre esa comisión. El
-              cargo fijo se aplica por transacción, no por boleta.
-            </p>
-            <p>
-              {s.wompi_sales_transactions} transacciones Wompi de ventas
-              confirmadas en el filtro. Se excluyen compras de prueba, pagos
-              fallidos y ventas manuales en efectivo o transferencia. Redondeo
-              al peso por transacción; las comisiones originales se mantienen al
-              registrar devoluciones.
-            </p>
-            <p>
-              Es una estimación con la tarifa estándar del Plan Avanzado; una
-              tarifa negociada, otro plan, retenciones o ajustes del proveedor
-              pueden cambiar la liquidación. No representa dinero consignado al
-              banco.{" "}
-              <a
-                href="https://wompi.co/es/co/planes-tarifas/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Tarifas Wompi
-              </a>
-            </p>
-          </details>
-          <button
-            className="btn small"
-            type="button"
-            aria-expanded={showMetrics}
-            aria-controls="analytics-indicators"
-            onClick={() => setShowMetrics(!showMetrics)}
-          >
-            {showMetrics
-              ? "Ver solo indicadores principales"
-              : "Ver 8 indicadores de operación y caja"}
-          </button>
-          {(s.review_orders > 0 ||
-            s.pending_orders > 0 ||
-            s.cash_difference_cop !== 0 ||
-            (s.available !== null &&
-              capacity > 0 &&
-              s.available / capacity <= 0.1)) && (
-            <div
-              className="analytics-alerts"
-              aria-label="Indicadores que requieren atención"
-            >
-              {s.review_orders > 0 && (
-                <StatusTag tone="bad">
-                  {s.review_orders} órdenes requieren revisión
-                </StatusTag>
-              )}
-              {s.pending_orders > 0 && (
-                <StatusTag tone="warning">
-                  {s.pending_orders} reservas pendientes de pago
-                </StatusTag>
-              )}
-              {s.cash_difference_cop !== 0 && (
-                <StatusTag tone={s.cash_difference_cop < 0 ? "bad" : "warning"}>
-                  Caja: {money(s.cash_difference_cop)} de diferencia agregada
-                </StatusTag>
-              )}
-              {s.available !== null &&
-                capacity > 0 &&
-                s.available / capacity <= 0.1 && (
-                  <StatusTag tone="warning">
-                    Cupo limitado: {s.available} disponibles
-                  </StatusTag>
-                )}
-            </div>
-          )}
-          <div
-            className="analytics-color-guide"
-            aria-label="Guía de colores de indicadores"
-          >
-            <StatusTag tone="good">Favorable / registrado</StatusTag>
-            <StatusTag tone="warning">Atención o pendiente</StatusTag>
-            <StatusTag tone="bad">Incidencia o saldo negativo</StatusTag>
-            <StatusTag tone="neutral">Informativo / sin base</StatusTag>
-            <p className="helper">
-              El color depende del significado del indicador. No representa
-              utilidad ni dinero recibido en banco. Cupo bajo: 10% o menos del
-              aforo total seleccionado.
-            </p>
           </div>
           <div className="analytics-visual-overview">
             <AnalyticsTable
               title="Evolución diaria de ventas"
-              description="Ventas brutas según el día de confirmación, en hora de Colombia."
+              description="Ventas netas estimadas después de devoluciones y comisión Wompi con IVA, por día de confirmación en Colombia."
               rows={r.timeline}
               columns={[{ key: "label", label: "Fecha" }, ...columns.slice(1)]}
               query={query}
@@ -693,11 +499,16 @@ export function AnalyticsPanel({
                   aria-label="Ordenar eventos por"
                   value={rank}
                   onChange={(ev) =>
-                    setRank(ev.target.value as "quantity" | "net_cop" | "used")
+                    setRank(
+                      ev.target.value as
+                        "quantity" | "estimated_net_sales_cop" | "used",
+                    )
                   }
                 >
                   <option value="quantity">Más entradas vendidas</option>
-                  <option value="net_cop">Más ventas menos devoluciones</option>
+                  <option value="estimated_net_sales_cop">
+                    Más ventas netas estimadas
+                  </option>
                   <option value="used">Más ingresos registrados</option>
                 </select>
               </label>
@@ -721,8 +532,8 @@ export function AnalyticsPanel({
                 { key: "quantity", label: "Vendidas" },
                 { key: "complimentary", label: "Cortesías" },
                 {
-                  key: "net_cop",
-                  label: "Ventas menos devoluciones",
+                  key: "estimated_net_sales_cop",
+                  label: "Ventas netas estimadas",
                   format: "money",
                 },
                 { key: "used", label: "Ingresos" },
@@ -769,7 +580,7 @@ export function AnalyticsPanel({
           </div>
           <AnalyticsTable
             title="Ventas por fase"
-            description="Entradas con cobro; cortesías aparte. Usa precios y nombres guardados en cada compra. Al consolidar, se agrupan nombres iguales por canal, aunque sus precios puedan variar."
+            description="Entradas con cobro; cortesías aparte. Neto estimado con comisiones y devoluciones repartidas proporcionalmente entre las líneas de cada compra. Al consolidar, se agrupan nombres iguales por canal."
             rows={global ? r.global_phases : r.phases}
             columns={lineColumns}
             query={query}
@@ -777,6 +588,7 @@ export function AnalyticsPanel({
           />
           <AnalyticsTable
             title="Ventas por localidad"
+            description="Neto estimado: comisiones y devoluciones de cada compra repartidas proporcionalmente entre sus líneas, con redondeo al peso."
             rows={global ? r.global_types : r.types}
             columns={lineColumns.filter((c) => c.key !== "channel")}
             query={query}
@@ -792,12 +604,16 @@ export function AnalyticsPanel({
           />
           <AnalyticsTable
             title="Cobros por medio de pago"
-            description="Online Wompi agrupa el checkout; el medio online específico (Nequi, tarjeta, etc.) todavía no se guarda en estos registros."
+            description="Importes aprobados menos comisión Wompi estimada con IVA por pago. Efectivo y transferencia manual no descuentan comisión Wompi. No resta devoluciones ni representa abonos bancarios; incluye cobros con incidencias, según fecha de aprobación."
             rows={r.payments}
             columns={[
               { key: "label", label: "Medio" },
               { key: "payments", label: "Pagos aprobados" },
-              { key: "amount_cop", label: "Importe aprobado", format: "money" },
+              {
+                key: "estimated_net_cop",
+                label: "Cobro neto estimado",
+                format: "money",
+              },
             ]}
             query={query}
             report="payments"
@@ -868,6 +684,7 @@ export function AnalyticsPanel({
                       (
                         {
                           accepted: "Aceptadas",
+                          post_event: "Asistencia posterior",
                           already_used: "Ya utilizadas",
                           cancelled: "Anuladas",
                           pending_transfer: "Entrega pendiente",
@@ -885,6 +702,8 @@ export function AnalyticsPanel({
                       {(
                         {
                           accepted: "Ingreso aceptado",
+                          post_event:
+                            "Asistencia registrada después del evento",
                           pending_transfer: "Entrega pendiente de aceptación",
                           already_used: "Entrada ya utilizada",
                           cancelled: "Entrada anulada",
@@ -898,7 +717,7 @@ export function AnalyticsPanel({
                     </span>
                     <StatusTag
                       tone={
-                        row.key === "accepted"
+                        row.key === "accepted" || row.key === "post_event"
                           ? "good"
                           : row.key === "pending_transfer" ||
                               row.key === "already_used" ||
