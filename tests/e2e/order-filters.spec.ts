@@ -68,7 +68,15 @@ test("combina filtros de ventas, conserva el alcance del evento y funciona en m√
     route.fulfill({ json: { ...base, orders } }),
   );
   await page.goto("/admin/orders");
-  const rows = page.locator("table tbody tr");
+  const rows = page
+    .getByRole("table")
+    .filter({
+      has: page.getByRole("columnheader", {
+        name: "Orden / comprador",
+        exact: true,
+      }),
+    })
+    .locator("tbody tr");
   await expect(rows).toHaveCount(5);
   await expect(rows.first()).toContainText("Filtro Pendiente");
   await page.getByLabel("Ordenar por fecha").selectOption("oldest");
