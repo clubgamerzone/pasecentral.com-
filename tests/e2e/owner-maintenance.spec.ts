@@ -185,6 +185,27 @@ test("solo propietario revisa, cancela o reinicia su evento aislado con respaldo
   await expect(
     page.getByRole("heading", { name: "Ventas (0)", exact: true }),
   ).toBeVisible();
+  const afterDeletion = await (await page.request.get("/api/state")).json();
+  expect(
+    afterDeletion.audit.some(
+      (row: { action: string; entity_id: string }) =>
+        row.action === "owner_delete_order" && row.entity_id === selectedOrder,
+    ),
+  ).toBe(true);
+  await page.goto("/admin/reports");
+  const auditPanel = page.locator("section.panel").filter({
+    has: page.getByRole("heading", {
+      name: "Auditoría de operaciones",
+      exact: true,
+    }),
+  });
+  await expect(
+    auditPanel
+      .getByRole("row")
+      .filter({ hasText: selectedOrder.slice(0, 8) })
+      .filter({ has: page.getByText("owner_delete_order", { exact: true }) }),
+  ).toContainText("Venta individual eliminada");
+  await page.goto("/admin/maintenance");
   await page.getByLabel("Evento para mantenimiento").selectOption(event);
   await page.getByLabel("Acción del evento").selectOption("reset_event");
   await page
