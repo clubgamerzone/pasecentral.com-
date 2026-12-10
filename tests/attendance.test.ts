@@ -1,3 +1,4 @@
+import { state as appState } from "../src/lib/state";
 import { beforeAll, beforeEach, afterAll, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { memoryDb, type DB } from "../src/lib/db";
@@ -87,8 +88,16 @@ it("registra lote atómico, conserva pagos, audita origen y reintenta sin duplic
     ).rows,
   ).toHaveLength(2);
   const a = await analytics(db, USERS[0], {});
-  expect(a.rejections.find((r) => r.key === "post_event")?.count).toBe(2);
+  expect(a.rejections.find((r) => r.key === "accepted")?.count).toBe(2);
+  expect(a.rejections.some((r) => r.key === "post_event")).toBe(false);
   expect(a.summary.used).toBe(2);
+  const displayed = await appState(db, USERS[0]);
+  expect(
+    displayed.audit.some((l) => l.action.startsWith("post_event_attendance")),
+  ).toBe(false);
+  expect(displayed.audit.some((l) => l.action === "box_office_sale")).toBe(
+    true,
+  );
   await expect(
     execute(db, USERS[1], { ...c, reason: "Un motivo diferente al original" }),
   ).rejects.toThrow("identificador");

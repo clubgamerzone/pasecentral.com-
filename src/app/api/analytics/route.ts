@@ -18,6 +18,11 @@ export async function GET(req: Request) {
         events: data.events,
         years: data.years,
         phases: data.phases,
+        phase_channels: data.phase_channels,
+        global_phase_channels: data.global_phase_channels,
+        type_channels: data.type_channels,
+        global_type_channels: data.global_type_channels,
+        wompi_phases: data.wompi_phases,
         global_phases: data.global_phases,
         types: data.types,
         global_types: data.global_types,
@@ -42,6 +47,7 @@ export async function GET(req: Request) {
         active_tickets: "Entradas vigentes",
         complimentary: "Cortesías",
         total_tickets: "Entradas emitidas histórico",
+        gross_cop: "Total bruto COP",
         refunds_cop: "Devoluciones registradas COP",
         estimated_net_sales_cop: "Ventas netas estimadas COP",
         used: "Ingresos registrados",
@@ -54,6 +60,9 @@ export async function GET(req: Request) {
         online_quantity: "Vendidas Online",
         box_office_quantity: "Vendidas Taquilla",
         active_tickets: "Vigentes",
+        unit_price_min_cop: "Precio individual mínimo COP",
+        unit_price_max_cop: "Precio individual máximo COP",
+        gross_cop: "Total bruto COP",
         estimated_net_sales_cop: "Ventas netas estimadas COP",
       };
       const columns: Record<string, string> =
@@ -75,6 +84,11 @@ export async function GET(req: Request) {
               refunds_cop: "Devoluciones registradas COP",
               completed_refunds_cop: "Devoluciones completadas COP",
 
+              wompi_approved_cop: "Cobros brutos Wompi COP",
+              wompi_estimated_fee_cop: "Comisión e IVA Wompi estimados COP",
+              wompi_estimated_net_cop: "Neto Wompi estimado COP",
+              wompi_paid_tickets: "Boletas pagas Wompi",
+              wompi_unassigned_cop: "Cobros Wompi sin boletas asignables COP",
               estimated_net_approved_cop: "Cobros netos estimados COP",
               estimated_average_order_cop: "Neto promedio por orden COP",
               tickets_per_order: "Entradas por orden",
@@ -99,33 +113,52 @@ export async function GET(req: Request) {
             }
           : kind === "gender" || kind === "ages"
             ? { label: "Categoría", count: "Entradas", percent: "Porcentaje %" }
-            : kind === "payments"
+            : kind === "wompi_phases"
               ? {
-                  label: "Medio",
-                  payments: "Pagos aprobados",
-                  estimated_net_cop: "Cobro neto estimado COP",
+                  label: "Fase",
+                  event: "Evento",
+                  channel: "Canal",
+                  quantity: "Boletas pagas",
+                  unit_price_min_cop: "Precio individual COP",
+                  gross_cop: "Cobro bruto Wompi COP",
+                  estimated_fee_cop: "Comisión e IVA estimados COP",
+                  estimated_net_cop: "Neto Wompi estimado COP",
                 }
-              : ["phases", "types", "global_phases", "global_types"].includes(
-                    kind,
-                  )
-                ? lines
-                : kind === "events"
-                  ? {
-                      ...common,
-                      year: "Año",
-                      starts_at: "Inicio UTC",
-                      capacity: "Aforo",
-                      available: "Disponibles ahora",
-                      committed: "Cupo comprometido",
-                      occupancy: "Ocupación %",
-                    }
-                  : kind === "years"
+              : kind === "payments"
+                ? {
+                    label: "Medio",
+                    payments: "Pagos aprobados",
+                    amount_cop: "Cobro bruto aprobado COP",
+                    estimated_net_cop: "Cobro neto estimado COP",
+                  }
+                : [
+                      "phases",
+                      "types",
+                      "global_phases",
+                      "global_types",
+                      "phase_channels",
+                      "global_phase_channels",
+                      "type_channels",
+                      "global_type_channels",
+                    ].includes(kind)
+                  ? lines
+                  : kind === "events"
                     ? {
                         ...common,
-                        events: "Eventos",
-                        change_percent: "Variación interanual %",
+                        year: "Año",
+                        starts_at: "Inicio UTC",
+                        capacity: "Aforo",
+                        available: "Disponibles ahora",
+                        committed: "Cupo comprometido",
+                        occupancy: "Ocupación %",
                       }
-                    : common;
+                    : kind === "years"
+                      ? {
+                          ...common,
+                          events: "Eventos",
+                          change_percent: "Variación interanual %",
+                        }
+                      : common;
       return new Response(csv(rows, columns), {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",

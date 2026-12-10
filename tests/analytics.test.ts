@@ -775,3 +775,138 @@ describe("desglose de ventas por canal real de compra", () => {
     expect(r.phases.every((x) => x.online_quantity === 0)).toBe(true);
   });
 });
+
+describe("brutos, precios históricos y Wompi por fase", () => {
+  it("separa canal y precio sin usar el nombre de la fase como tarifa", () => {
+    const d = fixture();
+    d.items[1] = {
+      ...d.items[1],
+      event_id: e1,
+      pricing_phase_id: "pa",
+      ticket_type_id: "ta",
+    };
+    d.orders[1].event_id = e1;
+    d.items.push({
+      ...d.items[0],
+      id: "ia-old",
+      quantity: 1,
+      unit_price_cop: 10000,
+      line_total_cop: 10000,
+    });
+    const r = buildAnalytics(d);
+    const phase = r.phases.find((row) => row.event === "A")!;
+    expect(phase).toMatchObject({
+      quantity: 4,
+      online_quantity: 3,
+      box_office_quantity: 1,
+      gross_cop: 90000,
+      unit_price_min_cop: 10000,
+      unit_price_max_cop: 50000,
+    });
+    expect(r.phase_channels).toHaveLength(3);
+    expect(
+      r.phase_channels.find((row) => row.unit_price_min_cop === 50000),
+    ).toMatchObject({ channel: "Taquilla", quantity: 1, gross_cop: 50000 });
+    expect(r.phase_channels.reduce((n, row) => n + row.gross_cop, 0)).toBe(
+      90000,
+    );
+    expect(
+      r.phase_channels.reduce((n, row) => n + row.estimated_net_sales_cop, 0),
+    ).toBe(75000);
+    expect(r.type_channels.reduce((n, row) => n + row.quantity, 0)).toBe(4);
+  });
+  it("Wompi cuenta boletas una vez y reparte cargo fijo entre fases sin restar devoluciones", () => {
+    const d = fixture();
+    d.payments[0].provider = "wompi";
+    d.items[0] = {
+      ...d.items[0],
+      quantity: 1,
+      unit_price_cop: 10000,
+      line_total_cop: 10000,
+    };
+    d.items.push({
+      ...d.items[0],
+      id: "ia2",
+      phase_name: "Día de evento",
+      pricing_phase_id: "p2",
+      unit_price_cop: 20000,
+      line_total_cop: 20000,
+    });
+    const r = buildAnalytics(d);
+    expect(r.summary).toMatchObject({
+      wompi_approved_cop: 30000,
+      wompi_estimated_fee_cop: 1779,
+      wompi_estimated_net_cop: 28221,
+      wompi_paid_tickets: 2,
+      wompi_unassigned_cop: 0,
+    });
+    expect(
+      r.wompi_phases.reduce((n, row) => n + row.estimated_fee_cop, 0),
+    ).toBe(1779);
+    expect(
+      r.wompi_phases.find((row) => row.unit_price_min_cop === 10000),
+    ).toMatchObject({
+      quantity: 1,
+      gross_cop: 10000,
+      estimated_fee_cop: 593,
+      estimated_net_cop: 9407,
+    });
+    expect(
+      r.wompi_phases.reduce((n, row) => n + row.estimated_net_cop, 0),
+    ).toBe(28221);
+    expect(r.summary.estimated_net_sales_cop).toBe(63221);
+    d.payments.push({ ...d.payments[0] });
+    const two = buildAnalytics(d);
+    expect(two.summary.wompi_paid_tickets).toBe(2);
+    expect(two.summary.wompi_estimated_fee_cop).toBe(3558);
+  });
+  it("usa fecha del cobro Wompi, excluye pruebas/fallidos y conserva cobros sin emisión como incidencia", () => {
+    const d = fixture();
+    d.orders[0].confirmed_at = "2025-12-31T22:00:00Z";
+    d.payments[0].provider = "wompi";
+    d.payments[2].provider = "wompi";
+    d.payments.push({
+      ...d.payments[0],
+      status: "declined",
+      amount_cop: 900000,
+    });
+    const r = buildAnalytics(d, { from: "2026-01-02", to: "2026-01-02" });
+    expect(r.summary).toMatchObject({
+      wompi_approved_cop: 120000,
+      wompi_estimated_net_cop: 114550,
+      wompi_unassigned_cop: 90000,
+      wompi_paid_tickets: 2,
+    });
+    expect(r.wompi_phases[0].gross_cop).toBe(30000);
+    expect(r.summary.online_quantity).toBe(0);
+    d.orders[0].is_test = true;
+    expect(buildAnalytics(d).summary.wompi_paid_tickets).toBe(0);
+    expect(buildAnalytics(d).summary.wompi_approved_cop).toBe(90000);
+  });
+  it("agrega asistencia posterior a aceptadas conservando fecha, sin duplicar conteos", () => {
+    const d = fixture();
+    d.attempts = [
+      {
+        event_id: e1,
+        result: "accepted",
+        attempted_at: "2026-01-02T15:00:00Z",
+      },
+      {
+        event_id: e1,
+        result: "accepted",
+        recorded_after_event: true,
+        attempted_at: "2026-01-02T16:00:00Z",
+      },
+      {
+        event_id: e1,
+        result: "already_used",
+        attempted_at: "2026-01-02T17:00:00Z",
+      },
+    ];
+    expect(buildAnalytics(d).rejections).toEqual([
+      { key: "accepted", count: 2 },
+      { key: "already_used", count: 1 },
+    ]);
+    expect(buildAnalytics(d, { from: "2026-01-03" }).rejections).toEqual([]);
+  });
+});

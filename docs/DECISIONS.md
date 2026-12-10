@@ -353,3 +353,8 @@ Simplificar tarjetas del dashboard y retirar el bloque explicativo señalado por
 ## 2026-12-09 — Conteos de ventas por canal real en cada agrupación
 
 Mostrar Online y Taquilla explícitos dentro de fase/localidad y demás agrupaciones de ventas, en ambos paneles y CSV. Calcular desde orders.channel, no desde la entrega o impresión: presencial digital sigue siendo taquilla e imprimir una compra web no cambia su origen. Mantener cantidades históricas, vigentes, cortesías y métricas de pagos diferenciadas; sumar ambos canales al total vendido sin alterar dinero. Guía ANALYTICS_SALES_CHANNELS.md.
+## 2026-12-10 — Precios históricos, Wompi bruto y asistencia agrupada
+
+Por solicitud del propietario, los reportes vuelven a exponer bruto Wompi y el neto estimado tras comisión e IVA; fases/localidades incluyen precio histórico y detalle por canal/precio. El origen de cobros es el proveedor aprobado y su fecha de aprobación, no inferencia a partir del canal Online. Ventas conservan su cohorte de confirmación y neto después de devoluciones; los netos de cobros no restan devoluciones ni se presentan como depósitos bancarios. Cargos por transacción y reparto entero entre líneas, sin multiplicar el cargo fijo por boleta. Cobros sin venta confirmada asignable se muestran como incidencia separada.
+
+Asistencia registrada posteriormente se suma a ingresos aceptados en la presentación. Se ocultan esas acciones del listado habitual de auditoría antes de limitar resultados; se conservan intactos los registros originales, fechas, responsables, razones e idempotencia. No se borran auditorías ni se inventa hora de entrada. Guía REPORT_PHASE_PRICES_WOMPI.md. Trabajo local sin publicación ni escrituras de negocio.

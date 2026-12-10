@@ -221,7 +221,7 @@ export async function state(db: DB, a: Actor | null) {
             params: [orgs.map((o) => o.id)],
           },
           {
-            sql: "SELECT l.* FROM audit_logs l WHERE $1::boolean OR actor_id=$2 ORDER BY created_at DESC LIMIT 200",
+            sql: "SELECT l.* FROM audit_logs l WHERE ($1::boolean OR actor_id=$2) AND action NOT IN ('post_event_attendance','post_event_attendance_batch') ORDER BY created_at DESC LIMIT 200",
             params: [isAdmin, a.id],
           },
         ]);

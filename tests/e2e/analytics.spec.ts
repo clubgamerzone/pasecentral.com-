@@ -7,7 +7,7 @@ async function login(page: Page, name: string) {
   await expect(page.locator(".nav-foot")).toContainText(name);
 }
 
-test("medios online muestran netos estimados y exportaciones no publican columnas brutas", async ({
+test("medios online muestran bruto y neto estimado con columnas de exportación explícitas", async ({
   page,
 }) => {
   await login(page, "Administración demo");
@@ -52,7 +52,7 @@ test("medios online muestran netos estimados y exportaciones no publican columna
     .click();
   const online = page.getByRole("row").filter({ hasText: "Online Wompi" });
   await expect(online).toContainText("8.852");
-  await expect(online).not.toContainText("10.000");
+  await expect(online).toContainText("10.000");
   await expect(
     page.getByRole("row").filter({ hasText: "Efectivo" }),
   ).toContainText("10.000");

@@ -78,6 +78,32 @@ function newSalesRow(key: string, label: string) {
     used: 0,
   };
 }
+// Largest-remainder allocation preserves integer COP totals for mixed-price orders.
+function allocateCop(items: Row[], amount: number) {
+  const total = items.reduce((n, i) => n + BigInt(i.line_total_cop), 0n);
+  if (!total) return new Map<string, number>();
+  const shares = items
+    .map((i) => ({
+      id: String(i.id),
+      value: (BigInt(amount) * BigInt(i.line_total_cop)) / total,
+      remainder: (BigInt(amount) * BigInt(i.line_total_cop)) % total,
+    }))
+    .sort((a, b) =>
+      a.remainder === b.remainder
+        ? a.id.localeCompare(b.id)
+        : a.remainder > b.remainder
+          ? -1
+          : 1,
+    );
+  let rest = BigInt(amount) - shares.reduce((n, i) => n + i.value, 0n);
+  return new Map(
+    shares.map((i) => {
+      const value = Number(i.value + (rest > 0n ? 1n : 0n));
+      if (rest > 0n) rest--;
+      return [i.id, value];
+    }),
+  );
+}
 export function buildAnalytics(
   d: AnalyticsDataset,
   input: unknown = {},
@@ -359,7 +385,11 @@ export function buildAnalytics(
       if (rest > 0n) rest--;
     }
   }
-  function lineGroups(kind: "phases" | "types", global: boolean) {
+  function lineGroups(
+    kind: "phases" | "types",
+    global: boolean,
+    splitChannel = false,
+  ) {
     const groups = new Map<
       string,
       {
@@ -372,29 +402,42 @@ export function buildAnalytics(
         box_office_quantity: number;
         active_tickets: number;
         gross_cop: number;
+        unit_price_min_cop: number;
+        unit_price_max_cop: number;
         estimated_net_sales_cop: number;
       }
     >();
     for (const i of d.items.filter((i) => paidIds.has(i.order_id))) {
       const o = orderById.get(i.order_id)!,
         label = kind === "phases" ? i.phase_name : i.type_name;
-      const k = global
+      const unitPrice = Number(
+        i.unit_price_cop ?? i.line_total_cop / i.quantity,
+      );
+      const baseKey = global
         ? `${label}|${kind === "phases" ? o.channel : ""}`
         : `${i.event_id}|${kind === "phases" ? i.pricing_phase_id : i.ticket_type_id}|${label}`;
+      const k = splitChannel ? `${baseKey}|${o.channel}|${unitPrice}` : baseKey;
       const r = groups.get(k) ?? {
         key: k,
         label,
         event: global
           ? "Todos los eventos seleccionados"
           : eventById.get(i.event_id)!.title,
-        channel: kind === "phases" ? channelLabels[o.channel] : "Todos",
+        channel:
+          kind === "phases" || splitChannel
+            ? channelLabels[o.channel]
+            : "Todos",
         quantity: 0,
         online_quantity: 0,
         box_office_quantity: 0,
         active_tickets: 0,
         gross_cop: 0,
+        unit_price_min_cop: unitPrice,
+        unit_price_max_cop: unitPrice,
         estimated_net_sales_cop: 0,
       };
+      r.unit_price_min_cop = Math.min(r.unit_price_min_cop, unitPrice);
+      r.unit_price_max_cop = Math.max(r.unit_price_max_cop, unitPrice);
       r.quantity += i.quantity;
       if (o.channel === "web") r.online_quantity += i.quantity;
       if (o.channel === "box_office") r.box_office_quantity += i.quantity;
@@ -466,15 +509,54 @@ export function buildAnalytics(
       (p.provider === "wompi" ? estimateWompiFeeCop(p.amount_cop) : 0);
     methods.set(p.method, r);
   }
+  const approvedWompi = approved.filter((p) => p.provider === "wompi");
+  const wompiPhases = new Map<string, Row>();
+  const allById = new Map(allOrders.map((o) => [o.id, o]));
+  for (const [orderId, payments] of byOrder(approvedWompi)) {
+    const order = allById.get(orderId)!;
+    if (!confirmed(order) || order.channel === "complimentary") continue;
+    const items = d.items.filter((i) => i.order_id === orderId);
+    const amounts = allocateCop(items, sum(payments, "amount_cop"));
+    const fees = allocateCop(
+      items,
+      payments.reduce((n, p) => n + estimateWompiFeeCop(p.amount_cop), 0),
+    );
+    for (const item of items) {
+      if (!amounts.has(item.id)) continue;
+      const price = Number(
+        item.unit_price_cop ?? item.line_total_cop / item.quantity,
+      );
+      const key = `${item.event_id}|${item.pricing_phase_id}|${item.phase_name}|${order.channel}|${price}`;
+      const row = wompiPhases.get(key) ?? {
+        key,
+        label: item.phase_name,
+        event: eventById.get(item.event_id)!.title,
+        channel: channelLabels[order.channel],
+        quantity: 0,
+        unit_price_min_cop: price,
+        unit_price_max_cop: price,
+        gross_cop: 0,
+        estimated_fee_cop: 0,
+        estimated_net_cop: 0,
+      };
+      row.quantity += item.quantity;
+      row.gross_cop += amounts.get(item.id)!;
+      row.estimated_fee_cop += fees.get(item.id) ?? 0;
+      row.estimated_net_cop = row.gross_cop - row.estimated_fee_cop;
+      wompiPhases.set(key, row);
+    }
+  }
+  const wompiGross = sum(approvedWompi, "amount_cop");
+  const wompiFee = approvedWompi.reduce(
+    (n, p) => n + estimateWompiFeeCop(p.amount_cop),
+    0,
+  );
   const usedAttempts = d.attempts.filter(
     (a) => eventIds.has(a.event_id) && inPeriod(a.attempted_at, f),
   );
   const rejections = Object.entries(
     usedAttempts.reduce<Record<string, number>>((out, a) => {
-      const result =
-        a.result === "accepted" && a.recorded_after_event
-          ? "post_event"
-          : a.result;
+      const result = a.result;
       out[result] = (out[result] ?? 0) + 1;
       return out;
     }, {}),
@@ -493,6 +575,13 @@ export function buildAnalytics(
     operators,
     categories,
     phases: lineGroups("phases", false),
+    phase_channels: lineGroups("phases", false, true),
+    global_phase_channels: lineGroups("phases", true, true),
+    type_channels: lineGroups("types", false, true),
+    global_type_channels: lineGroups("types", true, true),
+    wompi_phases: [...wompiPhases.values()].sort(
+      (a, b) => b.gross_cop - a.gross_cop,
+    ),
     global_phases: lineGroups("phases", true),
     types: lineGroups("types", false),
     global_types: lineGroups("types", true),
@@ -533,6 +622,12 @@ export function buildAnalytics(
       wompi_sales_transactions: wompiSalesPayments.length,
       wompi_fee_rate: WOMPI_ESTIMATE_RATE,
       approved_cop: sum(approved, "amount_cop"),
+      wompi_approved_cop: wompiGross,
+      wompi_estimated_fee_cop: wompiFee,
+      wompi_estimated_net_cop: wompiGross - wompiFee,
+      wompi_paid_tickets: sum([...wompiPhases.values()], "quantity"),
+      wompi_unassigned_cop:
+        wompiGross - sum([...wompiPhases.values()], "gross_cop"),
       estimated_net_approved_cop: [...methods.values()].reduce(
         (n, r) => n + r.estimated_net_cop,
         0,
@@ -653,7 +748,7 @@ export async function analytics(db: DB, a: Actor, input: unknown = {}) {
     ).rows;
     const attempts = (
       await tx.query(
-        "SELECT c.event_id,c.result,c.attempted_at,EXISTS(SELECT 1 FROM audit_logs a WHERE a.action='post_event_attendance' AND a.entity_type='ticket' AND a.entity_id=c.ticket_id AND a.actor_id=c.operator_id AND a.created_at=c.attempted_at) AS recorded_after_event FROM check_in_attempts c WHERE c.event_id=ANY($1::uuid[])",
+        "SELECT c.event_id,c.result,c.attempted_at FROM check_in_attempts c WHERE c.event_id=ANY($1::uuid[])",
         [ids],
       )
     ).rows;

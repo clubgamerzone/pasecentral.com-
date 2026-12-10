@@ -38,7 +38,7 @@ export function analyticsQuery(f: AnalyticsUIFilters) {
 type Column = {
   key: string;
   label: string;
-  format?: "money" | "percent" | "date";
+  format?: "money" | "percent" | "date" | "price";
 };
 function AnalyticsTable({
   title,
@@ -55,7 +55,7 @@ function AnalyticsTable({
   columns: Column[];
   query: string;
   report: string;
-  chartMetric?: "quantity" | "estimated_net_sales_cop" | "used";
+  chartMetric?: "quantity" | "estimated_net_sales_cop" | "gross_cop" | "used";
 }) {
   return (
     <section className="panel" style={{ marginTop: 22 }}>
@@ -80,10 +80,10 @@ function AnalyticsTable({
           {report === "timeline" ? (
             <SalesTimeline rows={rows} />
           ) : report === "payments" &&
-            rows.some((row) => row.estimated_net_cop < 0) ? (
+            rows.some((row) => row.amount_cop < 0) ? (
             <BarChart
               rows={rows}
-              metric="estimated_net_cop"
+              metric="amount_cop"
               monetary
               signed
               label={`Gráfico: ${title}`}
@@ -91,9 +91,7 @@ function AnalyticsTable({
           ) : report === "channels" || report === "payments" ? (
             <DonutChart
               rows={rows}
-              metric={
-                report === "payments" ? "estimated_net_cop" : "total_tickets"
-              }
+              metric={report === "payments" ? "amount_cop" : "total_tickets"}
               monetary={report === "payments"}
               label={`Distribución: ${title}`}
             />
@@ -105,7 +103,9 @@ function AnalyticsTable({
                 (report === "years" ? "estimated_net_sales_cop" : "quantity")
               }
               monetary={
-                chartMetric === "estimated_net_sales_cop" || report === "years"
+                chartMetric === "gross_cop" ||
+                chartMetric === "estimated_net_sales_cop" ||
+                report === "years"
               }
               signed={
                 chartMetric === "estimated_net_sales_cop" || report === "years"
@@ -144,13 +144,17 @@ function AnalyticsTable({
                             ? ["capacity", "available"].includes(c.key)
                               ? "Sin límite"
                               : "—"
-                            : c.format === "money"
-                              ? money(r[c.key])
-                              : c.format === "percent"
-                                ? `${r[c.key]}%`
-                                : c.format === "date"
-                                  ? when(r[c.key])
-                                  : r[c.key]}
+                            : c.format === "price"
+                              ? r.unit_price_min_cop === r.unit_price_max_cop
+                                ? money(r.unit_price_min_cop)
+                                : `${money(r.unit_price_min_cop)} – ${money(r.unit_price_max_cop)}`
+                              : c.format === "money"
+                                ? money(r[c.key])
+                                : c.format === "percent"
+                                  ? `${r[c.key]}%`
+                                  : c.format === "date"
+                                    ? when(r[c.key])
+                                    : r[c.key]}
                         </td>
                       ))}
                     </tr>
@@ -277,6 +281,7 @@ export function AnalyticsPanel({
     { key: "box_office_quantity", label: "Taquilla" },
     { key: "complimentary", label: "Cortesías" },
     { key: "total_tickets", label: "Entradas emitidas (histórico)" },
+    { key: "gross_cop", label: "Total bruto", format: "money" },
     { key: "refunds_cop", label: "Devoluciones registradas", format: "money" },
     {
       key: "estimated_net_sales_cop",
@@ -292,6 +297,8 @@ export function AnalyticsPanel({
     { key: "online_quantity", label: "Online" },
     { key: "box_office_quantity", label: "Taquilla" },
     { key: "active_tickets", label: "Vigentes" },
+    { key: "unit_price_min_cop", label: "Precio individual", format: "price" },
+    { key: "gross_cop", label: "Total bruto", format: "money" },
     {
       key: "estimated_net_sales_cop",
       label: "Ventas netas estimadas",
@@ -310,7 +317,7 @@ export function AnalyticsPanel({
     ? [
         signedTone(s.estimated_net_sales_cop),
         signedTone(s.sold_tickets),
-        signedTone(s.estimated_net_approved_cop),
+        signedTone(s.wompi_approved_cop ?? 0),
       ]
     : [];
   return (
@@ -465,7 +472,7 @@ export function AnalyticsPanel({
             {[
               ["Ventas netas estimadas", money(s.estimated_net_sales_cop)],
               ["Entradas vendidas", s.sold_tickets],
-              ["Cobros netos estimados", money(s.estimated_net_approved_cop)],
+              ["Cobros brutos Wompi", money(s.wompi_approved_cop ?? 0)],
             ].map(([label, value], index) => (
               <article
                 className={`metric analytics-metric tone-${metricTones[index]}`}
@@ -473,6 +480,14 @@ export function AnalyticsPanel({
               >
                 <div className="metric-top">{label}</div>
                 <strong>{value}</strong>
+                {index === 2 && (
+                  <div className="helper" style={{ marginTop: 12 }}>
+                    Total menos comisión e IVA (estimado):{" "}
+                    <b>{money(s.wompi_estimated_net_cop ?? 0)}</b>
+                    <br />
+                    {s.wompi_paid_tickets ?? 0} boletas pagadas con Wompi
+                  </div>
+                )}
                 {index === 1 && (
                   <div className="sales-channel-counts">
                     <span className="sales-online">
@@ -551,6 +566,7 @@ export function AnalyticsPanel({
                 { key: "online_quantity", label: "Online" },
                 { key: "box_office_quantity", label: "Taquilla" },
                 { key: "complimentary", label: "Cortesías" },
+                { key: "gross_cop", label: "Total bruto", format: "money" },
                 {
                   key: "estimated_net_sales_cop",
                   label: "Ventas netas estimadas",
@@ -615,6 +631,58 @@ export function AnalyticsPanel({
             report={global ? "global_types" : "types"}
           />
           <AnalyticsTable
+            title="Ventas por fase y canal"
+            description="Cantidad y precio aplicado al comprar, separados por Online o Taquilla. Si un precio cambió, se conserva una fila por precio histórico. El neto de ventas descuenta devoluciones y comisión estimada."
+            rows={global ? r.global_phase_channels : r.phase_channels}
+            columns={lineColumns}
+            query={query}
+            report={global ? "global_phase_channels" : "phase_channels"}
+          />
+          <AnalyticsTable
+            title="Ventas por localidad y canal"
+            rows={global ? r.global_type_channels : r.type_channels}
+            columns={lineColumns}
+            query={query}
+            report={global ? "global_type_channels" : "type_channels"}
+          />
+          <AnalyticsTable
+            title="Boletas pagadas con Wompi por fase"
+            description="Cobros aprobados en las fechas seleccionadas, asignados a boletas de ventas confirmadas. El neto resta comisión e IVA estimados; no descuenta devoluciones ni representa un abono bancario. La comisión fija se calcula por transacción, y se reparte entre sus boletas."
+            rows={r.wompi_phases}
+            columns={[
+              { key: "label", label: "Fase" },
+              { key: "event", label: "Evento" },
+              {
+                key: "unit_price_min_cop",
+                label: "Precio individual",
+                format: "price",
+              },
+              { key: "channel", label: "Canal" },
+              { key: "quantity", label: "Boletas pagas" },
+              { key: "gross_cop", label: "Cobro bruto Wompi", format: "money" },
+              {
+                key: "estimated_fee_cop",
+                label: "Comisión e IVA estimados",
+                format: "money",
+              },
+              {
+                key: "estimated_net_cop",
+                label: "Neto tras comisión e IVA (estimado)",
+                format: "money",
+              },
+            ]}
+            query={query}
+            report="wompi_phases"
+            chartMetric="gross_cop"
+          />
+          {!!s.wompi_unassigned_cop && (
+            <p className="notice">
+              Cobros Wompi sin boletas confirmadas asignables:{" "}
+              {money(s.wompi_unassigned_cop)}. Se incluyen en el bruto Wompi,
+              pero requieren revisión y no se cuentan como boletas pagas.
+            </p>
+          )}
+          <AnalyticsTable
             title="Ventas por operador"
             description="La venta online se agrupa como canal; el comprador no se cuenta como vendedor."
             rows={r.operators}
@@ -624,11 +692,16 @@ export function AnalyticsPanel({
           />
           <AnalyticsTable
             title="Cobros por medio de pago"
-            description="Importes aprobados menos comisión Wompi estimada con IVA por pago. Efectivo y transferencia manual no descuentan comisión Wompi. No resta devoluciones ni representa abonos bancarios; incluye cobros con incidencias, según fecha de aprobación."
+            description="Cobros brutos aprobados por medio de pago y netos tras comisión e IVA estimados. Efectivo y transferencia manual no descuentan comisión Wompi. No resta devoluciones ni representa abonos bancarios; incluye cobros con incidencias, según fecha de aprobación."
             rows={r.payments}
             columns={[
               { key: "label", label: "Medio" },
               { key: "payments", label: "Pagos aprobados" },
+              {
+                key: "amount_cop",
+                label: "Cobro bruto aprobado",
+                format: "money",
+              },
               {
                 key: "estimated_net_cop",
                 label: "Cobro neto estimado",
@@ -704,12 +777,12 @@ export function AnalyticsPanel({
                       (
                         {
                           accepted: "Aceptadas",
-                          post_event: "Asistencia posterior",
                           already_used: "Ya utilizadas",
                           cancelled: "Anuladas",
                           pending_transfer: "Entrega pendiente",
                           wrong_event: "Otro evento",
                           outside_admission_window: "Fuera de horario",
+                          not_activated: "Sin activar",
                           unknown_ticket: "QR desconocido",
                           unauthorized: "Sin autorización",
                         } as Record<string, string>
@@ -722,14 +795,13 @@ export function AnalyticsPanel({
                       {(
                         {
                           accepted: "Ingreso aceptado",
-                          post_event:
-                            "Asistencia registrada después del evento",
                           pending_transfer: "Entrega pendiente de aceptación",
                           already_used: "Entrada ya utilizada",
                           cancelled: "Entrada anulada",
                           wrong_event: "Otro evento",
                           outside_admission_window:
                             "Fuera del horario de ingreso",
+                          not_activated: "Sin activar",
                           unknown_ticket: "QR desconocido",
                           unauthorized: "Sin autorización",
                         } as Record<string, string>
@@ -737,7 +809,7 @@ export function AnalyticsPanel({
                     </span>
                     <StatusTag
                       tone={
-                        row.key === "accepted" || row.key === "post_event"
+                        row.key === "accepted"
                           ? "good"
                           : row.key === "pending_transfer" ||
                               row.key === "already_used" ||
