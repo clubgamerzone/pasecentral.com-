@@ -2864,3 +2864,10 @@ textarea {
 .attendance-dialog::backdrop { background: rgb(10 35 30 / 50%); }
 .attendance-confirm { display: flex; align-items: flex-start; gap: 12px; }
 .attendance-confirm input { width: auto; flex: 0 0 auto; }
+.sales-channel-legend, .sales-channel-counts { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
+.sales-channel-legend { margin: 0 0 16px; font-size: 13px; font-weight: 600; }
+.sales-channel-counts { margin: 6px 0 10px; font-size: 13px; }
+.sales-channel-counts span, .sales-channel-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sales-online::before, .sales-box-office::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.sales-online::before { background: #527acc; }
+.sales-box-office::before { background: #247a68; }

@@ -683,3 +683,95 @@ describe("ventas netas despues de comision Wompi estimada", () => {
     });
   });
 });
+
+describe("desglose de ventas por canal real de compra", () => {
+  it("una fase compartida separa online y taquilla y concilia cada agrupacion con sus vendidas", () => {
+    const d = fixture();
+    d.orders[1].event_id = e1;
+    d.items[1] = {
+      ...d.items[1],
+      event_id: e1,
+      pricing_phase_id: "pa",
+      ticket_type_id: "ta",
+    };
+    d.tickets[2].event_id = e1;
+    const r = buildAnalytics(d);
+    expect(r.phases).toHaveLength(1);
+    expect(r.phases[0]).toMatchObject({
+      quantity: 3,
+      online_quantity: 2,
+      box_office_quantity: 1,
+      active_tickets: 2,
+      channel: "Online y taquilla",
+    });
+    expect(r.summary).toMatchObject({
+      sold_tickets: 3,
+      online_quantity: 2,
+      box_office_quantity: 1,
+      complimentary_tickets: 1,
+    });
+    for (const rows of [
+      r.events,
+      r.years,
+      r.timeline,
+      r.channels,
+      r.operators,
+      r.categories,
+      r.phases,
+      r.types,
+      r.global_phases,
+      r.global_types,
+    ]) {
+      for (const row of rows)
+        expect(row.online_quantity + row.box_office_quantity).toBe(
+          row.quantity,
+        );
+      expect(rows.reduce((sum, row) => sum + row.online_quantity, 0)).toBe(2);
+      expect(rows.reduce((sum, row) => sum + row.box_office_quantity, 0)).toBe(
+        1,
+      );
+    }
+    expect(r.summary).toMatchObject({ gross_cop: 80000, net_cop: 65000 });
+  });
+  it("usa el canal de la orden y no el medio de pago, entrega o impresion; conserva historico anulado", () => {
+    const d = fixture();
+    d.orders[0].channel = "box_office";
+    d.payments[0].provider = "wompi";
+    d.orders[0].buyer_email = "delivery@example.test";
+    const r = buildAnalytics(d);
+    expect(r.summary.online_quantity).toBe(0);
+    expect(r.summary.box_office_quantity).toBe(3);
+    expect(r.phases.find((x) => x.key.includes("pa"))).toMatchObject({
+      quantity: 2,
+      box_office_quantity: 2,
+      online_quantity: 0,
+      active_tickets: 1,
+    });
+    expect(r.channels.find((x) => x.key === "complimentary")).toMatchObject({
+      online_quantity: 0,
+      box_office_quantity: 0,
+      quantity: 0,
+      complimentary: 1,
+    });
+  });
+  it("respeta filtros de eventos, periodo y pruebas con ceros explicitos", () => {
+    const d = fixture();
+    let r = buildAnalytics(d, { event_ids: [e2] });
+    expect(r.summary).toMatchObject({
+      online_quantity: 0,
+      box_office_quantity: 1,
+    });
+    r = buildAnalytics(d, { from: "2026-02-01" });
+    expect(r.summary).toMatchObject({
+      online_quantity: 0,
+      box_office_quantity: 0,
+    });
+    d.orders[0].is_test = true;
+    r = buildAnalytics(d);
+    expect(r.summary).toMatchObject({
+      online_quantity: 0,
+      box_office_quantity: 1,
+    });
+    expect(r.phases.every((x) => x.online_quantity === 0)).toBe(true);
+  });
+});

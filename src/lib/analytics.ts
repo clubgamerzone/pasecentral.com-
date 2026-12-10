@@ -66,6 +66,8 @@ function newSalesRow(key: string, label: string) {
     label,
     orders: 0,
     quantity: 0,
+    online_quantity: 0,
+    box_office_quantity: 0,
     total_tickets: 0,
     active_tickets: 0,
     complimentary: 0,
@@ -196,6 +198,15 @@ export function buildAnalytics(
         starts_at: e.starts_at,
         orders: paid.length,
         quantity: paidTickets.filter((t) => t.event_id === e.id).length,
+        online_quantity: paidTickets.filter(
+          (t) =>
+            t.event_id === e.id && orderById.get(t.order_id)?.channel === "web",
+        ).length,
+        box_office_quantity: paidTickets.filter(
+          (t) =>
+            t.event_id === e.id &&
+            orderById.get(t.order_id)?.channel === "box_office",
+        ).length,
         total_tickets: ownTickets.length,
         active_tickets: ownTickets.filter((t) =>
           ["valid", "used"].includes(t.status),
@@ -240,6 +251,8 @@ export function buildAnalytics(
       else {
         r.orders++;
         r.quantity += own.length;
+        if (o.channel === "web") r.online_quantity += own.length;
+        if (o.channel === "box_office") r.box_office_quantity += own.length;
         r.gross_cop += o.total_cop;
         r.refunds_cop += sum(refundsByOrder.get(o.id) ?? [], "amount_cop");
         r.net_cop = r.gross_cop - r.refunds_cop;
@@ -355,6 +368,8 @@ export function buildAnalytics(
         event: string;
         channel: string;
         quantity: number;
+        online_quantity: number;
+        box_office_quantity: number;
         active_tickets: number;
         gross_cop: number;
         estimated_net_sales_cop: number;
@@ -374,11 +389,15 @@ export function buildAnalytics(
           : eventById.get(i.event_id)!.title,
         channel: kind === "phases" ? channelLabels[o.channel] : "Todos",
         quantity: 0,
+        online_quantity: 0,
+        box_office_quantity: 0,
         active_tickets: 0,
         gross_cop: 0,
         estimated_net_sales_cop: 0,
       };
       r.quantity += i.quantity;
+      if (o.channel === "web") r.online_quantity += i.quantity;
+      if (o.channel === "box_office") r.box_office_quantity += i.quantity;
       if (kind === "phases" && r.channel !== channelLabels[o.channel])
         r.channel = "Online y taquilla";
       r.gross_cop += i.line_total_cop;
@@ -489,6 +508,12 @@ export function buildAnalytics(
       events: events.length,
       paid_orders: paidOrders.length,
       sold_tickets: paidTickets.length,
+      online_quantity: paidTickets.filter(
+        (t) => orderById.get(t.order_id)?.channel === "web",
+      ).length,
+      box_office_quantity: paidTickets.filter(
+        (t) => orderById.get(t.order_id)?.channel === "box_office",
+      ).length,
       complimentary_tickets: tickets.length - paidTickets.length,
       active_tickets: active.length,
       cancelled_tickets: tickets.filter((t) => t.status === "cancelled").length,

@@ -273,6 +273,8 @@ export function AnalyticsPanel({
     { key: "label", label: "Nombre" },
     { key: "orders", label: "Órdenes con cobro" },
     { key: "quantity", label: "Entradas vendidas" },
+    { key: "online_quantity", label: "Online" },
+    { key: "box_office_quantity", label: "Taquilla" },
     { key: "complimentary", label: "Cortesías" },
     { key: "total_tickets", label: "Entradas emitidas (histórico)" },
     { key: "refunds_cop", label: "Devoluciones registradas", format: "money" },
@@ -287,6 +289,8 @@ export function AnalyticsPanel({
     { key: "event", label: "Evento" },
     { key: "channel", label: "Canal" },
     { key: "quantity", label: "Vendidas (histórico)" },
+    { key: "online_quantity", label: "Online" },
+    { key: "box_office_quantity", label: "Taquilla" },
     { key: "active_tickets", label: "Vigentes" },
     {
       key: "estimated_net_sales_cop",
@@ -469,6 +473,20 @@ export function AnalyticsPanel({
               >
                 <div className="metric-top">{label}</div>
                 <strong>{value}</strong>
+                {index === 1 && (
+                  <div className="sales-channel-counts">
+                    <span className="sales-online">
+                      Online{" "}
+                      <b>{(s.online_quantity ?? 0).toLocaleString("es-CO")}</b>
+                    </span>
+                    <span className="sales-box-office">
+                      Taquilla{" "}
+                      <b>
+                        {(s.box_office_quantity ?? 0).toLocaleString("es-CO")}
+                      </b>
+                    </span>
+                  </div>
+                )}
               </article>
             ))}
           </div>
@@ -530,6 +548,8 @@ export function AnalyticsPanel({
                 { key: "label", label: "Evento" },
                 { key: "year", label: "Año" },
                 { key: "quantity", label: "Vendidas" },
+                { key: "online_quantity", label: "Online" },
+                { key: "box_office_quantity", label: "Taquilla" },
                 { key: "complimentary", label: "Cortesías" },
                 {
                   key: "estimated_net_sales_cop",

@@ -174,8 +174,19 @@ export function BarChart({
   const max = Math.max(0, ...rows.map((row) => Math.abs(value(row, metric))));
   const shown = expanded ? rows : rows.slice(0, 8);
   const format = monetary ? money : number;
+  const salesChannels = rows.some(
+    (row) =>
+      typeof row.online_quantity === "number" &&
+      typeof row.box_office_quantity === "number",
+  );
   return (
     <figure className="analytics-bars" aria-label={label}>
+      {salesChannels && (
+        <div className="sales-channel-legend" aria-label="Canales de compra">
+          <span className="sales-online">Online</span>
+          <span className="sales-box-office">Taquilla</span>
+        </div>
+      )}
       {!max ? (
         <p className="analytics-empty">
           Sin valores registrados para estos filtros.
@@ -186,6 +197,12 @@ export function BarChart({
             {shown.map((row, index) => {
               const n = value(row, metric);
               const width = (Math.abs(n) / max) * (signed ? 50 : 100);
+              const onlineWidth = max
+                ? (value(row, "online_quantity") / max) * 100
+                : 0;
+              const boxWidth = max
+                ? (value(row, "box_office_quantity") / max) * 100
+                : 0;
               return (
                 <li key={row.key ?? index}>
                   <div className="chart-bar-label">
@@ -202,21 +219,51 @@ export function BarChart({
                       {format(n)}
                     </b>
                   </div>
+                  {salesChannels && (
+                    <div className="sales-channel-counts">
+                      <span className="sales-online">
+                        Online <b>{number(value(row, "online_quantity"))}</b>
+                      </span>
+                      <span className="sales-box-office">
+                        Taquilla{" "}
+                        <b>{number(value(row, "box_office_quantity"))}</b>
+                      </span>
+                    </div>
+                  )}
                   <div
                     className={`chart-bar-track${signed ? " signed" : ""}`}
                     aria-hidden="true"
                   >
-                    <span
-                      style={{
-                        width: `${width}%`,
-                        left: signed ? `${n < 0 ? 50 - width : 50}%` : 0,
-                        background: signed
-                          ? n < 0
-                            ? "#b83e48"
-                            : "#247a68"
-                          : color(row, index),
-                      }}
-                    />
+                    {salesChannels && metric === "quantity" && !signed ? (
+                      <>
+                        <span
+                          style={{
+                            width: `${onlineWidth}%`,
+                            left: 0,
+                            background: "#527acc",
+                          }}
+                        />
+                        <span
+                          style={{
+                            width: `${boxWidth}%`,
+                            left: `${onlineWidth}%`,
+                            background: "#247a68",
+                          }}
+                        />
+                      </>
+                    ) : (
+                      <span
+                        style={{
+                          width: `${width}%`,
+                          left: signed ? `${n < 0 ? 50 - width : 50}%` : 0,
+                          background: signed
+                            ? n < 0
+                              ? "#b83e48"
+                              : "#247a68"
+                            : color(row, index),
+                        }}
+                      />
+                    )}
                   </div>
                 </li>
               );
